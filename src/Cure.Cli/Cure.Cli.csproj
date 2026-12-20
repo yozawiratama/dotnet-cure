@@ -18,8 +18,8 @@
     <ProjectReference Include="..\Cure.Generators\Cure.Generators.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
-    <Content Include="..\..\templates\**\*" Link="assets\templates\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="..\..\eng\build\**\*" Link="assets\build\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\templates\**\*" Link="assets\templates\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Pack="false" />
+    <Content Include="..\..\eng\build\**\*" Link="assets\build\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Pack="false" />
   </ItemGroup>
   <!-- Analyzer dan generator ikut dikirim sebagai aset agar proyek hasil `cure new` bisa memakainya tanpa feed NuGet. -->
   <Target Name="CureCopyAnalyzerAssets" AfterTargets="Build">
@@ -28,5 +28,12 @@
       <CureAnalyzerAsset Include="..\Cure.Generators\bin\$(Configuration)\netstandard2.0\Cure.Generators.dll" />
     </ItemGroup>
     <Copy SourceFiles="@(CureAnalyzerAsset)" DestinationFolder="$(OutDir)assets\build\analyzers" SkipUnchangedFiles="true" />
+  </Target>
+  <!-- Paket tool dibuat dari keluaran publish; tanpa ini analyzer tidak ikut terpasang. -->
+  <Target Name="CurePublishAnalyzerAssets" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Include="..\Cure.Analyzers\bin\$(Configuration)\netstandard2.0\Cure.Analyzers.dll" RelativePath="assets\build\analyzers\Cure.Analyzers.dll" CopyToPublishDirectory="PreserveNewest" />
+      <ResolvedFileToPublish Include="..\Cure.Generators\bin\$(Configuration)\netstandard2.0\Cure.Generators.dll" RelativePath="assets\build\analyzers\Cure.Generators.dll" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
   </Target>
 </Project>

@@ -202,7 +202,10 @@ public sealed class PublishRunner
 
     private async Task<Attempt> PublishOnceAsync(PublishRequest request, DeploymentMode mode, CancellationToken ct)
     {
-        var args = PublishPlanner.BuildArguments(request, mode);
+        var args = PublishPlanner.BuildArguments(request, mode).ToList();
+        // Properti yang ditulis pengguna menang atas tebakan toolchain.
+        if (!args.Any(a => a.StartsWith("-p:ObjCopyName=", StringComparison.OrdinalIgnoreCase)))
+            args.AddRange(NativeToolchain.CrossArchitectureArguments(_host, request.Target, mode));
         // Gerbang kompatibilitas bergantung pada peringatan IL. Build inkremental melewati
         // kompilasi dan ikut menelan peringatan itu, jadi folder antara per-RID dibuang dulu.
         var intermediate = await EnvironmentProbe.RidIntermediateDirectoryAsync(request.ProjectPath, request.Target.Rid, ct).ConfigureAwait(false);

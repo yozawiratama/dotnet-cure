@@ -70,6 +70,20 @@ public class PublishTests
     }
 
     [Fact]
+    public void Cross_architecture_native_build_on_linux_uses_target_objcopy()
+    {
+        TargetInfo.TryParse("linux-arm64", out var arm64, out _);
+        TargetInfo.TryParse("linux-x64", out var x64, out _);
+        var linux = new HostInfo("linux", "x64", "glibc");
+
+        Assert.Equal(new[] { "-p:ObjCopyName=aarch64-linux-gnu-objcopy" },
+            NativeToolchain.CrossArchitectureArguments(linux, arm64!, DeploymentMode.NativeAot));
+        Assert.Empty(NativeToolchain.CrossArchitectureArguments(linux, x64!, DeploymentMode.NativeAot));       // arsitektur sama
+        Assert.Empty(NativeToolchain.CrossArchitectureArguments(linux, arm64!, DeploymentMode.SelfContained)); // tanpa kompilasi native
+        Assert.Empty(NativeToolchain.CrossArchitectureArguments(new HostInfo("win", "x64", null), arm64!, DeploymentMode.NativeAot));
+    }
+
+    [Fact]
     public void Native_mode_requests_aot_and_never_self_contained_flags()
     {
         var args = PublishPlanner.BuildArguments(Request(DeploymentMode.NativeAot, r2r: true), DeploymentMode.NativeAot);

@@ -149,6 +149,25 @@ public static class NativeToolchain
         return installer is null ? null : new Dictionary<string, string?> { ["PATH"] = installer + Path.PathSeparator + path };
     }
 
+    /// <summary>
+    /// Kompilasi silang arsitektur di Linux: link ditangani clang, tetapi langkah pemisahan simbol
+    /// memakai <c>objcopy</c> milik host, yang tidak mengenal biner arsitektur lain. SDK menyediakan
+    /// properti <c>ObjCopyName</c>; di sini ia diisi dengan objcopy milik toolchain target.
+    /// </summary>
+    public static IReadOnlyList<string> CrossArchitectureArguments(HostInfo host, TargetInfo target, DeploymentMode mode)
+    {
+        if (mode != DeploymentMode.NativeAot || host.Os != "linux" || target.Os != "linux" || host.Architecture == target.Architecture)
+            return Array.Empty<string>();
+        string? triple = target.Architecture switch
+        {
+            "arm64" => "aarch64-linux-gnu",
+            "x64" => "x86_64-linux-gnu",
+            _ => null,
+        };
+        if (triple is null || target.Libc == "musl") return Array.Empty<string>();
+        return new[] { $"-p:ObjCopyName={triple}-objcopy" };
+    }
+
     public static string? VsWhereDirectory()
     {
         foreach (var variable in new[] { "ProgramFiles(x86)", "ProgramFiles" })

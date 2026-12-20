@@ -29,7 +29,6 @@ publish() { # $1 = nama, $2 = proyek, $3 = rid, sisanya = opsi
   [ $code -eq 0 ] && grep -q 'libicu\|invariantGlobalization": true' "$OUT/$name/cure-publish.json"; check "manifest $name: kebutuhan ICU dinyatakan" $?
 }
 mkdir -p "$OUT"
-x64s=${native%-*}
 publish "api-${native#linux-}" samples/reference-api/ReferenceApi.csproj "$native"
 publish "worker-${native#linux-}" samples/reference-worker/ReferenceWorker.csproj "$native"
 

@@ -1,0 +1,2 @@
+# Skrip shell dijalankan bash di Linux/CI: akhiran baris harus LF di semua checkout.
+*.sh text eol=lf

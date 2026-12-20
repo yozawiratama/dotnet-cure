@@ -206,6 +206,14 @@ public sealed class PublishRunner
         "libicu WAJIB ada di target: tanpa itu aplikasi berhenti saat start. ICU dimuat saat jalan, jadi tidak terlihat di daftar dependensi ldd. "
         + "Kebutuhan ini hilang dengan --invariant-globalization (perilaku budaya/pengurutan berubah; opt-in).";
 
+    /// <summary>
+    /// Terbukti 2026-12-20: API acuan linux-arm64 berhenti dengan "No usable version of libssl was
+    /// found" saat menghitung SHA-256 di lingkungan tanpa OpenSSL. Juga dimuat saat jalan.
+    /// </summary>
+    internal const string OpenSslAssumption =
+        "OpenSSL (libssl) WAJIB ada di target bila aplikasi memakai kriptografi, hash, HTTPS, atau TLS: tanpa itu proses berhenti saat pemakaian pertama. "
+        + "Dimuat saat jalan, jadi tidak terlihat di daftar dependensi ldd.";
+
     private sealed record Attempt(int ExitCode, IReadOnlyList<string> Output, IReadOnlyList<CompatibilityIssue> Issues, IReadOnlyList<string> Arguments);
 
     private async Task<Attempt> PublishOnceAsync(PublishRequest request, DeploymentMode mode, CancellationToken ct)
@@ -291,6 +299,7 @@ public sealed class PublishRunner
                     manifest.AbiAssumptions.Add($"glibc >= {glibc} (terukur: versi host build; biner native terikat pada versi ini atau lebih baru)");
             }
             manifest.ExternalAssumptions.Add("Fasilitas OS tetap dibutuhkan: DNS, penyimpanan sertifikat TLS, data zona waktu (dideklarasikan).");
+            if (mode != DeploymentMode.FrameworkDependent) manifest.ExternalAssumptions.Add(OpenSslAssumption);
             if (!request.InvariantGlobalization)
                 manifest.ExternalAssumptions.Add(IcuAssumption);
         }
@@ -351,6 +360,7 @@ public sealed class PublishRunner
         if (manifest.ReadyToRun) warnings.Add("ReadyToRun menambah ukuran artefak dan waktu publish dibanding keluaran non-R2R; bandingkan dengan baseline tanpa --ready-to-run (SIZE-009).");
         if (manifest.NativeDependencyDiscovery == "not-available") warnings.Add("Dependensi pustaka native tidak bisa ditemukan otomatis di host ini.");
         if (manifest.ExternalAssumptions.Contains(IcuAssumption)) warnings.Add("Dependensi OS: " + IcuAssumption);
+        if (manifest.ExternalAssumptions.Contains(OpenSslAssumption)) warnings.Add("Dependensi OS: " + OpenSslAssumption);
         if (manifest.SingleFile) warnings.Add("Single-file: aktif. Satu berkas bukan berarti tanpa dependensi eksternal: pustaka OS native dan berkas di samping executable tetap dibutuhkan (DEP-011).");
         if (manifest.Container is { } c)
             warnings.Add($"Kemasan container: base image {c.BaseImage}; .NET Runtime di dalam image: {(c.IncludesDotnetRuntime ? "ya" : "tidak")}; "

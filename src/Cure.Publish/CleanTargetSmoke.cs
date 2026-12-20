@@ -51,6 +51,9 @@ public sealed class CleanTargetSmoke
                 if (result.Detail?.Contains("ICU", StringComparison.Ordinal) == true)
                     _console.Error($"GAGAL di {result.Environment}: lingkungan target tidak punya libicu.",
                         "pasang libicu di target, atau publish ulang dengan --invariant-globalization.");
+                else if (result.Detail?.Contains("libssl", StringComparison.Ordinal) == true)
+                    _console.Error($"GAGAL di {result.Environment}: lingkungan target tidak punya OpenSSL (libssl).",
+                        "pasang OpenSSL di target; aplikasi yang memakai kriptografi/HTTPS membutuhkannya.");
                 else
                     _console.Error($"GAGAL di {result.Environment}: {result.Detail}");
                 return ExitCodes.SmokeFailed;
@@ -141,7 +144,8 @@ public sealed class CleanTargetSmoke
             if (r.ExitCode == 0)
                 return new CleanEnvironmentTest { Status = clean ? "passed-clean" : "passed-unclean", Environment = environment };
             // Baris sebab ("Process terminated. ...") ada di awal keluaran, bukan di ekornya.
-            var cause = r.Output.FirstOrDefault(l => l.Contains("Process terminated", StringComparison.Ordinal));
+            var cause = r.Output.FirstOrDefault(l => l.Contains("Process terminated", StringComparison.Ordinal)
+                || l.Contains("No usable version of libssl", StringComparison.Ordinal));
             var tail = (cause is null ? "" : EnvironmentProbe.StripNul(cause) + " | ")
                 + string.Join(" | ", r.Output.TakeLast(5).Select(EnvironmentProbe.StripNul));
             return new CleanEnvironmentTest { Status = "failed", Environment = environment, Detail = $"kode keluar {r.ExitCode}. {tail}" };

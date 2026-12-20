@@ -8,3 +8,5 @@ benchmarks/rust/target/
 benchmarks/go/*.exe
 benchmarks/go/bench-go
 .e2e/
+*.vsix
+node_modules/

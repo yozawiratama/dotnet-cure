@@ -1,0 +1,58 @@
+{
+  "Cure TaskScope": {
+    "prefix": "cure-taskscope",
+    "description": "Konkurensi terstruktur: semua anak selesai atau dibatalkan sebelum scope keluar (butuh paket Cure.Async)",
+    "body": [
+      "var ${1:hasil} = await TaskScope.Run(async scope =>",
+      "{",
+      "    var ${2:a} = scope.Spawn(ct => ${3:KerjaAsync}(ct));",
+      "    var ${4:b} = scope.Spawn(ct => ${5:KerjaLainAsync}(ct));",
+      "    return await ${2:a} + await ${4:b};",
+      "}, cancellationToken: ${6:cancellationToken});",
+      "$0"
+    ]
+  },
+  "Cure TaskScope dengan batas": {
+    "prefix": "cure-taskscope-opsi",
+    "description": "TaskScope dengan batas konkurensi dan tenggang pembatalan",
+    "body": [
+      "await TaskScope.Run(async scope =>",
+      "{",
+      "    foreach (var ${1:item} in ${2:items})",
+      "        _ = scope.Spawn(ct => ${3:ProsesAsync}(${1:item}, ct));",
+      "    await scope.JoinAsync();",
+      "}, new TaskScopeOptions { MaxConcurrency = ${4:4}, CancellationGracePeriod = TimeSpan.FromSeconds(${5:5}) }, ${6:cancellationToken});",
+      "$0"
+    ]
+  },
+  "Cure kanal berbatas": {
+    "prefix": "cure-channel",
+    "description": "Kanal berbatas dengan backpressure (butuh paket Cure.Async)",
+    "body": [
+      "var ${1:kanal} = CureChannel.CreateBounded<${2:int}>(capacity: ${3:100});",
+      "$0"
+    ]
+  },
+  "Cure MemoryBuffer": {
+    "prefix": "cure-buffer",
+    "description": "Sewa buffer dari pool; using mengembalikannya (butuh paket Cure.Memory)",
+    "body": [
+      "using var ${1:buffer} = MemoryBuffer.Rent(${2:4096});",
+      "Span<byte> ${3:span} = ${1:buffer}.Span;",
+      "$0"
+    ]
+  },
+  "Cure mode asap": {
+    "prefix": "cure-smoke",
+    "description": "Cabang --smoke yang dipanggil `cure smoke`: nyalakan, buktikan siap, keluar 0",
+    "body": [
+      "if (args.Contains(\"--smoke\"))",
+      "{",
+      "    ${1:// nyalakan, panggil diri sendiri, berhenti}",
+      "    Console.WriteLine(\"smoke: ok\");",
+      "    return 0;",
+      "}",
+      "$0"
+    ]
+  }
+}

@@ -8,7 +8,7 @@ public static class PublishCommand
     private static readonly string[] ValueOptions =
         { "target", "profile", "mode", "quality", "opt", "package", "allow-fallback", "project", "output" };
     private static readonly string[] FlagOptions =
-        { "ready-to-run", "trim", "invariant-globalization", "build-image", "save-baseline" };
+        { "ready-to-run", "trim", "invariant-globalization", "build-image", "save-baseline", "cross" };
 
     /// <summary>Menyusun permintaan publish dari argumen. Dipisah agar bisa diuji tanpa menjalankan SDK.</summary>
     public static PublishRequest? BuildRequest(IReadOnlyList<string> args, CureConsole console, string? projectOverride = null)
@@ -109,6 +109,7 @@ public static class PublishCommand
             Trim = reader.Flag("trim"),
             InvariantGlobalization = reader.Flag("invariant-globalization"),
             AllowFallback = fallback,
+            Cross = reader.Flag("cross"),
             BuildContainerImage = reader.Flag("build-image"),
             SaveBaseline = reader.Flag("save-baseline"),
             ProfileName = profile,

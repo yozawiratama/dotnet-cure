@@ -181,12 +181,24 @@ public static class NativeToolchain
         return null;
     }
 
-    public static ToolchainCheck Check(HostInfo host, TargetInfo target)
+    public static ToolchainCheck Check(HostInfo host, TargetInfo target, bool cross = false)
     {
         var warnings = new List<string>();
+        if (host.Os != target.Os && cross)
+        {
+            if (!CrossToolchain.Supports(host, target))
+                return new ToolchainCheck(false,
+                    L.T($"--cross cannot produce '{target.Rid}' from host '{host.Rid}': it is proven only for linux-x64 (glibc) from a Windows x64 host.", $"--cross tidak bisa menghasilkan '{target.Rid}' dari host '{host.Rid}': baru terbukti untuk linux-x64 (glibc) dari host Windows x64."),
+                    L.T($"run the publish on a {target.Os} host, or choose --mode self-contained.", $"jalankan publish di host {target.Os}, atau pilih --mode self-contained."),
+                    warnings);
+            warnings.Add(L.T($"EXPERIMENTAL cross-OS NativeAOT: linking for {target.Rid} with {CrossToolchain.Describe(host)}, downloaded from NuGet for this publish only. Symbols are not stripped, and the glibc baseline is the toolchain's choice.", $"EKSPERIMENTAL NativeAOT lintas OS: link untuk {target.Rid} memakai {CrossToolchain.Describe(host)}, diunduh dari NuGet hanya untuk publish ini. Simbol tidak dipisahkan, dan versi dasar glibc ditentukan toolchain."));
+            return new ToolchainCheck(true, null, null, warnings);
+        }
         if (host.Os != target.Os)
         {
-            string hint = target.Os == "linux" && host.Os == "win"
+            string hint = CrossToolchain.Supports(host, target)
+                ? L.T("add --cross to link with the zig toolchain from NuGet (experimental), run the same publish inside WSL or on Linux CI, or choose --mode self-contained.", "tambahkan --cross untuk me-link dengan toolchain zig dari NuGet (eksperimental), jalankan publish yang sama di dalam WSL atau CI Linux, atau pilih --mode self-contained.")
+                : target.Os == "linux" && host.Os == "win"
                 ? L.T("run the same publish inside WSL or on Linux CI, or choose --mode self-contained (CoreCLR can be published across operating systems).", "jalankan publish yang sama di dalam WSL atau CI Linux, atau pilih --mode self-contained (CoreCLR bisa dipublish lintas OS).")
                 : L.T($"run the publish on a {target.Os} host, or choose --mode self-contained.", $"jalankan publish di host {target.Os}, atau pilih --mode self-contained.");
             return new ToolchainCheck(false,
@@ -198,6 +210,66 @@ public static class NativeToolchain
         if (host.Os == "linux" && host.Libc != target.Libc)
             warnings.Add(L.T($"The target uses {target.Libc} while the host uses {host.Libc}: a {target.Libc} toolchain and libraries are needed.", $"Target memakai {target.Libc} sedangkan host {host.Libc}: butuh toolchain dan pustaka {target.Libc}."));
         return new ToolchainCheck(true, null, null, warnings);
+    }
+}
+
+/// <summary>
+/// Cross-OS NativeAOT (experimental): the object files come from the official ILCompiler, and the
+/// link step is done by zig, which carries the target's libc. Both pieces are NuGet packages that
+/// are added through a targets file passed on the command line, so the project file is never edited.
+/// Proven 2026-12-20: win-x64 host, linux-x64 glibc target, binary runs on Ubuntu 24.04.
+/// </summary>
+public static class CrossToolchain
+{
+    public const string PublishAotCrossVersion = "1.0.0";
+    public const string ZigToolsetVersion = "0.17.1.1";
+
+    public static bool Supports(HostInfo host, TargetInfo target) =>
+        host.Os == "win" && host.Architecture == "x64"
+        && target.Os == "linux" && target.Architecture == "x64" && target.Libc == "glibc";
+
+    public static string ZigPackage(HostInfo host) => "Vezel.Zig.Toolsets." + host.Rid;
+
+    public static string Describe(HostInfo host) =>
+        $"zig ({ZigPackage(host)} {ZigToolsetVersion}) through PublishAotCross {PublishAotCrossVersion}";
+
+    public static string TargetsContent(HostInfo host) =>
+        "<Project>\n" +
+        "  <!-- Written by cure publish with the cross option. Adds the cross-OS link toolchain for this publish only. -->\n" +
+        "  <ItemGroup>\n" +
+        $"    <PackageReference Include=\"PublishAotCross\" Version=\"{PublishAotCrossVersion}\" PrivateAssets=\"all\" />\n" +
+        $"    <PackageReference Include=\"{ZigPackage(host)}\" Version=\"{ZigToolsetVersion}\" PrivateAssets=\"all\" IncludeAssets=\"runtime; build; native; contentfiles; analyzers; buildtransitive\" />\n" +
+        "  </ItemGroup>\n" +
+        "</Project>\n";
+
+    /// <summary>Writes the targets file next to the project's obj folder and returns its path.</summary>
+    public static string WriteTargets(HostInfo host, string projectPath)
+    {
+        var dir = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(projectPath))!, "obj");
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, "cure-cross.targets");
+        File.WriteAllText(path, TargetsContent(host));
+        return path;
+    }
+
+    /// <summary>The folder that holds the zig executable after restore, or null when it is not there.</summary>
+    public static string? FindZigDirectory(HostInfo host)
+    {
+        var root = Environment.GetEnvironmentVariable("NUGET_PACKAGES");
+        if (string.IsNullOrEmpty(root))
+            root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages");
+        var package = Path.Combine(root, ZigPackage(host).ToLowerInvariant(), ZigToolsetVersion);
+        if (!Directory.Exists(package)) return null;
+        string exe = host.Os == "win" ? "zig.exe" : "zig";
+        try
+        {
+            var found = Directory.EnumerateFiles(package, exe, SearchOption.AllDirectories).FirstOrDefault();
+            return found is null ? null : Path.GetDirectoryName(found);
+        }
+        catch (IOException)
+        {
+            return null;
+        }
     }
 }
 
@@ -214,6 +286,8 @@ public sealed record PublishRequest
     public bool Trim { get; init; }
     public bool InvariantGlobalization { get; init; }
     public DeploymentMode? AllowFallback { get; init; }
+    /// <summary>Link NativeAOT for another OS with the zig toolchain (experimental, opt-in).</summary>
+    public bool Cross { get; init; }
     public bool BuildContainerImage { get; init; }
     public bool SaveBaseline { get; init; }
     public string? ProfileName { get; init; }

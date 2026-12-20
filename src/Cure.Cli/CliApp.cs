@@ -227,6 +227,8 @@ internal static class HelpText
               --allow-fallback self-contained
                                           Allow dropping to self-contained when NativeAOT is not possible.
                                           Without it the publish FAILS; the mode never drops silently.
+              --cross                     NativeAOT for another OS (experimental: linux-x64 from Windows;
+                                          downloads the zig link toolchain from NuGet)
               --ready-to-run              Startup optimisation for CoreCLR modes (not NativeAOT)
               --trim                      Full trimming for self-contained (an explicit decision)
               --invariant-globalization   Drop ICU data (changes culture behaviour; opt-in)
@@ -316,6 +318,8 @@ internal static class HelpText
               --allow-fallback self-contained
                                           Izinkan turun ke self-contained bila NativeAOT tidak mungkin.
                                           Tanpa opsi ini publish GAGAL; mode tidak pernah turun diam-diam.
+              --cross                     NativeAOT untuk OS lain (eksperimental: linux-x64 dari Windows;
+                                          mengunduh toolchain link zig dari NuGet)
               --ready-to-run              Optimasi start untuk mode CoreCLR (bukan NativeAOT)
               --trim                      Trimming penuh untuk self-contained (keputusan eksplisit)
               --invariant-globalization   Buang data ICU (mengubah perilaku budaya; opt-in)

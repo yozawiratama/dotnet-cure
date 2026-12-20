@@ -105,7 +105,7 @@ public sealed class PublishRunner
 
         if (mode == DeploymentMode.NativeAot)
         {
-            var check = NativeToolchain.Check(_host, request.Target);
+            var check = NativeToolchain.Check(_host, request.Target, request.Cross);
             foreach (var w in check.Warnings) _console.Warn(w);
             if (!check.Ok)
             {
@@ -216,6 +216,9 @@ public sealed class PublishRunner
         "OpenSSL (libssl) MUST be present on the target when the application uses cryptography, hashing, HTTPS, or TLS: without it the process stops at first use. "
         + "It is loaded at run time, so it does not show up in the ldd dependency list.";
 
+    private bool IsCross(PublishRequest request, DeploymentMode mode) =>
+        request.Cross && mode == DeploymentMode.NativeAot && _host.Os != request.Target.Os;
+
     private sealed record Attempt(int ExitCode, IReadOnlyList<string> Output, IReadOnlyList<CompatibilityIssue> Issues, IReadOnlyList<string> Arguments);
 
     private async Task<Attempt> PublishOnceAsync(PublishRequest request, DeploymentMode mode, CancellationToken ct)
@@ -224,6 +227,31 @@ public sealed class PublishRunner
         // Properti yang ditulis pengguna menang atas tebakan toolchain.
         if (!args.Any(a => a.StartsWith("-p:ObjCopyName=", StringComparison.OrdinalIgnoreCase)))
             args.AddRange(NativeToolchain.CrossArchitectureArguments(_host, request.Target, mode));
+        var environment = NativeToolchain.BuildEnvironment(_host, mode);
+        if (IsCross(request, mode))
+        {
+            var targets = CrossToolchain.WriteTargets(_host, request.ProjectPath);
+            args.Add("-p:CustomAfterMicrosoftCommonTargets=" + targets);
+            // Stripping needs an objcopy for the target, which the toolchain does not bring.
+            if (!args.Any(a => a.StartsWith("-p:StripSymbols=", StringComparison.OrdinalIgnoreCase))) args.Add("-p:StripSymbols=false");
+            _console.Info(L.T("Restoring the cross-OS link toolchain from NuGet ...", "Memulihkan toolchain link lintas OS dari NuGet ..."));
+            var restore = await ProcessRunner.RunAsync("dotnet", new[]
+            {
+                "restore", request.ProjectPath, "-r", request.Target.Rid, "--nologo",
+                "-p:PublishAot=true", "-p:CustomAfterMicrosoftCommonTargets=" + targets,
+            }, cancellationToken: ct).ConfigureAwait(false);
+            var zig = restore.ExitCode == 0 ? CrossToolchain.FindZigDirectory(_host) : null;
+            if (zig is null)
+            {
+                foreach (var line in restore.Output.Where(l => l.Contains("error", StringComparison.OrdinalIgnoreCase))) _console.Plain("  " + line);
+                _console.Error(L.T($"The cross-OS toolchain ({CrossToolchain.Describe(_host)}) could not be restored.", $"Toolchain lintas OS ({CrossToolchain.Describe(_host)}) tidak bisa dipulihkan."),
+                    L.T("check the connection to nuget.org, or publish on a host with the same OS as the target.", "periksa koneksi ke nuget.org, atau publish di host dengan OS yang sama dengan target."));
+                return new Attempt(restore.ExitCode == 0 ? 1 : restore.ExitCode, restore.Output, Array.Empty<CompatibilityIssue>(), args);
+            }
+            var basePath = environment is not null && environment.TryGetValue("PATH", out var p) && p is not null
+                ? p : Environment.GetEnvironmentVariable("PATH") ?? "";
+            environment = new Dictionary<string, string?> { ["PATH"] = zig + Path.PathSeparator + basePath };
+        }
         // Gerbang kompatibilitas bergantung pada peringatan IL. Build inkremental melewati
         // kompilasi dan ikut menelan peringatan itu, jadi folder antara per-RID dibuang dulu.
         var intermediate = await EnvironmentProbe.RidIntermediateDirectoryAsync(request.ProjectPath, request.Target.Rid, ct).ConfigureAwait(false);
@@ -237,7 +265,7 @@ public sealed class PublishRunner
             // CLI-003: keluaran build yang bermakna tetap terlihat.
             if (_console.Verbose || line.Contains("error", StringComparison.OrdinalIgnoreCase) || line.Contains("warning", StringComparison.OrdinalIgnoreCase))
                 _console.Plain("  " + line);
-        }, environment: NativeToolchain.BuildEnvironment(_host, mode), cancellationToken: ct).ConfigureAwait(false);
+        }, environment: environment, cancellationToken: ct).ConfigureAwait(false);
         var issues = mode == DeploymentMode.FrameworkDependent
             ? Array.Empty<CompatibilityIssue>()
             : AotWarningParser.Parse(result.Output);
@@ -294,6 +322,12 @@ public sealed class PublishRunner
         if (target.Os == "linux")
         {
             manifest.AbiAssumptions.Add($"libc: {target.Libc} (declared by the RID)");
+            if (IsCross(request, mode))
+            {
+                manifest.CrossToolchain = CrossToolchain.Describe(_host);
+                manifest.AbiAssumptions.Add("glibc baseline: chosen by the cross-OS link toolchain, not measured on this host (declared).");
+                manifest.ExternalAssumptions.Add("Linked across operating systems (experimental): symbols are not stripped, so the executable is larger than a build made on the target OS.");
+            }
             if (mode != DeploymentMode.FrameworkDependent && _host.Os == "linux")
             {
                 var glibc = await EnvironmentProbe.GlibcVersionAsync(viaWsl: false).ConfigureAwait(false);

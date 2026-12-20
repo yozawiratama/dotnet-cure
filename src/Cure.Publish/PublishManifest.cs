@@ -21,6 +21,9 @@ public sealed class PublishManifest
     public string? Libc { get; set; }
     public string TargetSupport { get; set; } = "";
     public string BuildHost { get; set; } = "";
+    /// <summary>Set only when NativeAOT was linked for another OS than the build host.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CrossToolchain { get; set; }
     public List<string> AbiAssumptions { get; set; } = new();
     public List<string> ExternalAssumptions { get; set; } = new();
 

@@ -1,0 +1,155 @@
+# Uji ujung-ke-ujung .NET Cure lewat CLI yang sebenarnya.
+# Pemakaian: pwsh eng/e2e.ps1 [-WorkDir <folder kosong>] [-SkipLinux]
+# Setiap pemeriksaan adalah klaim yang bisa gagal; skrip keluar 1 bila ada yang gagal.
+param(
+    [string]$WorkDir = (Join-Path ([System.IO.Path]::GetTempPath()) ("cure-e2e-" + [guid]::NewGuid().ToString("N").Substring(0, 8))),
+    [switch]$SkipLinux
+)
+$ErrorActionPreference = "Stop"
+$repo = Split-Path -Parent $PSScriptRoot
+$cure = Join-Path $repo "src\Cure.Cli\bin\Debug\net10.0\cure.exe"
+$script:failed = 0
+$script:results = @()
+
+function Check([string]$name, [bool]$ok, [string]$detail = "") {
+    $script:results += [pscustomobject]@{ Hasil = $(if ($ok) { "LULUS" } else { "GAGAL" }); Uji = $name; Catatan = $detail }
+    if (-not $ok) { $script:failed++ }
+}
+function Cure {
+    # Mengembalikan @{ Code; Out }. Keluaran ditangkap utuh supaya kode keluar tidak terpotong pipeline.
+    $out = (& $cure @args 2>&1 | ForEach-Object { "$_" }) -join "`n"   # tanpa Out-String: tidak ada pemenggalan baris
+    return @{ Code = $LASTEXITCODE; Out = $out }
+}
+
+dotnet build (Join-Path $repo "src\Cure.Cli\Cure.Cli.csproj") -nologo -v q | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "CLI gagal dibangun." }
+New-Item -ItemType Directory -Force $WorkDir | Out-Null
+Push-Location $WorkDir
+try {
+    # --- CLI dasar -------------------------------------------------------------------------
+    $r = Cure --version;        Check "CLI: --version" ($r.Code -eq 0 -and $r.Out -match "0\.1\.0")
+    $r = Cure frobnicate;       Check "CLI: perintah tak dikenal = exit 2" ($r.Code -eq 2)
+    $r = Cure doctor;           Check "doctor: jalan dan melapor SDK" ($r.Code -eq 0 -and $r.Out -match "\.NET SDK")
+
+    # --- new / build / test ----------------------------------------------------------------
+    foreach ($kind in "api", "worker", "console") {
+        $name = "Demo" + $kind.Substring(0, 1).ToUpper() + $kind.Substring(1)
+        $r = Cure new $kind $name
+        Check "new $kind" ($r.Code -eq 0 -and (Test-Path "$name\$name.csproj") -and (Test-Path "$name\cure\analyzers\Cure.Analyzers.dll"))
+        Push-Location $name
+        $r = Cure build;        Check "build $kind (0 peringatan)" ($r.Code -eq 0 -and $r.Out -match "0 Warning") ($r.Out -split "`n" | Select-String "warning|error" | Select-Object -First 1)
+        if ($kind -eq "api") { $r = Cure test; Check "test api" ($r.Code -eq 0 -and $r.Out -match "Passed!") }
+        Pop-Location
+    }
+    $r = Cure new api DemoApi;  Check "new: menolak menimpa folder yang ada" ($r.Code -ne 0)
+    $plain = (dotnet build DemoWorker\DemoWorker.csproj -nologo -v q 2>&1 | ForEach-Object { "$_" }) -join "`n"
+    Check "proyek hasil templat tetap bisa dibangun 'dotnet build' biasa" ($LASTEXITCODE -eq 0)
+
+    # --- publish: target wajib, NativeAOT, manifest, smoke -----------------------------------
+    Push-Location DemoApi
+    $r = Cure publish;          Check "publish tanpa --target = exit 2" ($r.Code -eq 2)
+    # cure dev: aplikasi hasil templat benar-benar menyala dan menjawab.
+    $env:ASPNETCORE_URLS = "http://127.0.0.1:5199"
+    $dev = Start-Process $cure -ArgumentList "dev" -PassThru -WindowStyle Hidden -RedirectStandardOutput "$WorkDir\dev.out" -RedirectStandardError "$WorkDir\dev.err"
+    $env:ASPNETCORE_URLS = $null
+    $up = $false; $http = [System.Net.Http.HttpClient]::new(); $clock = [System.Diagnostics.Stopwatch]::StartNew()
+    while ($clock.Elapsed.TotalSeconds -lt 90 -and -not $dev.HasExited) {
+        try { if ($http.GetAsync("http://127.0.0.1:5199/health/live").GetAwaiter().GetResult().IsSuccessStatusCode) { $up = $true; break } } catch { }
+        Start-Sleep -Milliseconds 500
+    }
+    $http.Dispose()
+    if (-not $dev.HasExited) { taskkill /PID $dev.Id /T /F | Out-Null }   # hanya pohon proses milik uji ini
+    Check "dev: aplikasi templat menyala dan menjawab /health/live" $up
+    Start-Sleep -Seconds 1
+
+    $r = Cure publish --target win-x64 --profile lean-production
+    $dir = "artifacts\publish\win-x64\native-aot"
+    Check "publish api NativeAOT win-x64" ($r.Code -eq 0 -and (Test-Path "$dir\DemoApi.exe")) ($r.Out -split "`n" | Select-String "Main executable")
+    $m = Get-Content "$dir\cure-publish.json" -Raw | ConvertFrom-Json
+    Check "manifest: native-aot, tanpa runtime terpasang" ($m.deploymentMode -eq "native-aot" -and $m.requiresInstalledDotnetRuntime -eq $false -and $m.requiresJit -eq $false)
+    Check "manifest: uji bersih belum diklaim" ($m.cleanEnvironmentTest.status -eq "not-run")
+    Check "artefak: tidak ada DLL terkelola di keluaran NativeAOT" (-not (Get-ChildItem $dir -Filter *.dll))
+    $r = Cure smoke --publish-dir $dir
+    $m = Get-Content "$dir\cure-publish.json" -Raw | ConvertFrom-Json
+    Check "smoke win-x64: jalan, tetapi TIDAK diklaim bersih" ($r.Code -eq 0 -and $m.cleanEnvironmentTest.status -eq "passed-unclean")
+    $r = Cure publish --target linux-x64
+    Check "NativeAOT lintas OS ditolak = exit 4" ($r.Code -eq 4 -and -not (Test-Path "artifacts\publish\linux-x64"))
+    Pop-Location
+
+    # --- gerbang tanpa-downgrade -----------------------------------------------------------
+    $bad = Join-Path $WorkDir "Bad"
+    Copy-Item (Join-Path $repo "samples\aot-incompatible") $bad -Recurse
+    Remove-Item "$bad\bin", "$bad\obj", "$bad\artifacts" -Recurse -Force -ErrorAction SilentlyContinue
+    Push-Location $bad
+    $r1 = Cure publish --target win-x64
+    $r2 = Cure publish --target win-x64   # kedua kali: build inkremental tidak boleh meloloskan
+    Check "AOT tak kompatibel = exit 3" ($r1.Code -eq 3 -and $r1.Out -match "IL2026" -and $r1.Out -match "IL3050")
+    Check "AOT tak kompatibel, publish ulang tetap exit 3" ($r2.Code -eq 3)
+    Check "artefak yang ditolak tidak tertinggal" (-not (Test-Path "artifacts\publish\win-x64\native-aot") -and -not (Test-Path "artifacts\publish\win-x64\native-aot.staging"))
+    $r = Cure publish --target win-x64 --allow-fallback self-contained
+    $m = Get-Content "artifacts\publish\win-x64\native-aot\cure-publish.json" -Raw | ConvertFrom-Json
+    Check "fallback hanya eksplisit, tercatat di manifest" ($r.Code -eq 0 -and $r.Out -match "FALLBACK EKSPLISIT" -and $m.deploymentMode -eq "self-contained" -and $m.requestedDeploymentMode -eq "native-aot" -and $m.requiresCoreClr -eq $true)
+    $r = Cure publish --target win-x64 --allow-fallback framework-dependent
+    Check "framework-dependent bukan fallback yang sah = exit 2" ($r.Code -eq 2)
+    Pop-Location
+
+    # --- Linux: self-contained di WSL bersih -------------------------------------------------
+    if (-not $SkipLinux) {
+        Push-Location DemoApi
+        $r = Cure publish --target linux-x64 --mode self-contained
+        $dir = "artifacts\publish\linux-x64\self-contained"
+        Check "publish self-contained linux-x64 (lintas OS)" ($r.Code -eq 0 -and (Test-Path "$dir\DemoApi"))
+        $r = Cure smoke --publish-dir $dir
+        $m = Get-Content "$dir\cure-publish.json" -Raw | ConvertFrom-Json
+        Check "smoke linux-x64 di lingkungan bersih" ($r.Code -eq 0 -and $m.cleanEnvironmentTest.status -eq "passed-clean") $m.cleanEnvironmentTest.environment
+        Pop-Location
+    }
+
+    # --- AutoImport ------------------------------------------------------------------------
+    foreach ($n in 1, 2) {
+        New-Item -ItemType Directory -Force "Lib$n" | Out-Null
+        Set-Content "Lib$n\Lib$n.csproj" '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>'
+        Set-Content "Lib$n\Ops.cs" "namespace Company.Dep$n; public static class ListOperations { public static int[] GetList() => new[] { $n }; }"
+    }
+    Cure new console DemoAuto --autoimport | Out-Null
+    Push-Location DemoAuto
+    $proj = Get-Content DemoAuto.csproj -Raw
+    Set-Content Program.cs 'System.Console.WriteLine("hasil: " + GetList()[0]); return 0;'
+    Set-Content DemoAuto.csproj $proj.Replace('</Project>', '  <ItemGroup><ProjectReference Include="..\Lib1\Lib1.csproj" /></ItemGroup>' + "`n</Project>")
+    $r = Cure build
+    $gen = Get-ChildItem obj -Recurse -Filter CureAutoImports.g.cs | Select-Object -First 1
+    Check "AutoImport: berkas hasil hanya di obj, bukan di folder sumber" (-not (Test-Path CureAutoImports.g.cs) -and -not (Test-Path cure-autoimport.rsp))
+    Check "AutoImport A: satu kandidat terimpor" ($r.Code -eq 0 -and $gen -and ((Get-Content $gen.FullName -Raw) -match "global using static global::Company\.Dep1\.ListOperations;"))
+    Check "AutoImport A: program jalan" ((dotnet bin\Debug\net10.0\DemoAuto.dll | Out-String) -match "hasil: 1")
+    $plain = dotnet build -nologo -v q 2>&1 | Out-String
+    Check "AutoImport: 'dotnet build' tanpa CLI gagal jelas (LAI9001)" ($LASTEXITCODE -ne 0 -and $plain -match "LAI9001")
+    Set-Content DemoAuto.csproj $proj.Replace('</Project>', '  <ItemGroup><ProjectReference Include="..\Lib1\Lib1.csproj" /><ProjectReference Include="..\Lib2\Lib2.csproj" /></ItemGroup>' + "`n</Project>")
+    $r = Cure build
+    Check "AutoImport C: ambigu = build gagal dengan LAI0002" ($r.Code -ne 0 -and $r.Out -match "LAI0002" -and $r.Out -match "Company\.Dep2")
+    Check "AutoImport C: impor basi tidak tertinggal" (-not (Get-ChildItem obj -Recurse -Filter CureAutoImports.g.cs))
+    Set-Content Program.cs 'System.Console.WriteLine("hasil: " + Dep1.GetList()[0] + "," + Dep2.GetList()[0]); return 0;'
+    Set-Content cure.json '{ "autoImport": { "enabled": true, "mode": "strict", "sources": [], "qualifiers": { "Dep1": "Company.Dep1.ListOperations", "Dep2": "Company.Dep2.ListOperations" } } }'
+    $r = Cure build
+    Check "AutoImport B: qualifier eksplisit" ($r.Code -eq 0 -and ((dotnet bin\Debug\net10.0\DemoAuto.dll | Out-String) -match "hasil: 1,2"))
+    $r = Cure publish --target win-x64
+    Check "AutoImport: hasilnya lolos NativeAOT (ikatan statis)" ($r.Code -eq 0 -and ((& "artifacts\publish\win-x64\native-aot\DemoAuto.exe" | Out-String) -match "hasil: 1,2"))
+    Pop-Location
+
+    # --- analyzer dan profil mutu ------------------------------------------------------------
+    Push-Location DemoConsole
+    Set-Content Bad.cs 'using System.Threading.Tasks; public static class Bad { public static int Block(Task<int> t) => t.Result; public static async void Fire() { await Task.Yield(); } }'
+    $r = Cure build
+    Check "profil dev: CURE1001/CURE1002 muncul sebagai peringatan, build lolos" ($r.Code -eq 0 -and $r.Out -match "CURE1001" -and $r.Out -match "CURE1002")
+    # Dikutip: PowerShell memecah '-nama:nilai' saat diteruskan lewat fungsi.
+    $r = Cure build '-p:CureQualityProfile=strict' '--no-incremental'
+    Check "profil strict: temuan yang sama menggagalkan build" ($r.Code -ne 0 -and $r.Out -match "error CURE1001")
+    Check "profil strict: peringatan biasa ikut jadi error" ($r.Out -match "error CA1050")
+    Pop-Location
+}
+finally {
+    Pop-Location
+}
+
+$script:results | Format-Table -AutoSize -Wrap | Out-String -Width 220 | Write-Host
+Write-Host ("{0} pemeriksaan, {1} gagal. Folder kerja: {2}" -f $script:results.Count, $script:failed, $WorkDir)
+exit $(if ($script:failed -gt 0) { 1 } else { 0 })

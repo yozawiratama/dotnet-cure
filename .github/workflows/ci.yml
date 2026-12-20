@@ -1,0 +1,72 @@
+# CI .NET Cure. BELUM PERNAH DIJALANKAN: repo ini belum punya remote.
+# Tujuannya menutup celah yang tidak bisa dibuktikan di mesin pengembang Windows:
+# NativeAOT linux-x64 dan linux-arm64 di runner Linux tanpa .NET Runtime terpasang (DEP-013).
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: dotnet build Cure.slnx -warnaserror
+      - run: dotnet test tests/Cure.Tests/Cure.Tests.csproj --no-build --blame-hang-timeout 60s
+
+  e2e-windows:
+    runs-on: windows-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: pwsh eng/e2e.ps1 -SkipLinux
+
+  native-linux:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: linux-x64
+            runner: ubuntu-latest
+          - rid: linux-arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+      - run: dotnet build src/Cure.Cli/Cure.Cli.csproj
+      - name: Publish NativeAOT
+        run: |
+          dotnet src/Cure.Cli/bin/Debug/net10.0/cure.dll publish --project samples/reference-api/ReferenceApi.csproj --target ${{ matrix.rid }} --output out/api
+          dotnet src/Cure.Cli/bin/Debug/net10.0/cure.dll publish --project samples/reference-worker/ReferenceWorker.csproj --target ${{ matrix.rid }} --output out/worker
+      - name: Gerbang tanpa-downgrade
+        run: |
+          set +e
+          dotnet src/Cure.Cli/bin/Debug/net10.0/cure.dll publish --project samples/aot-incompatible/AotIncompatible.csproj --target ${{ matrix.rid }}
+          test $? -eq 3
+      - name: Jalankan di container tanpa .NET
+        run: |
+          for app in api/ReferenceApi worker/ReferenceWorker; do
+            docker run --rm -v "$PWD/out:/out:ro" mcr.microsoft.com/dotnet/runtime-deps:10.0 "/out/$app" --smoke
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: publish-${{ matrix.rid }}
+          path: out/**/cure-publish.json

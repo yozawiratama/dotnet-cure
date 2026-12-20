@@ -1,0 +1,8 @@
+{
+  "autoImport": {
+    "enabled": __AUTOIMPORT__,
+    "mode": "strict",
+    "sources": [],
+    "qualifiers": {}
+  }
+}

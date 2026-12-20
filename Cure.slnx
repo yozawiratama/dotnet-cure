@@ -1,0 +1,29 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Cure.Core/Cure.Core.csproj" />
+    <Project Path="src/Cure.Cli/Cure.Cli.csproj" />
+    <Project Path="src/Cure.Publish/Cure.Publish.csproj" />
+    <Project Path="src/Cure.SizeOptimization/Cure.SizeOptimization.csproj" />
+    <Project Path="src/Cure.Async/Cure.Async.csproj" />
+    <Project Path="src/Cure.Memory/Cure.Memory.csproj" />
+    <Project Path="src/Cure.Diagnostics/Cure.Diagnostics.csproj" />
+    <Project Path="src/Cure.Hosting/Cure.Hosting.csproj" />
+    <Project Path="src/Cure.AspNetCore/Cure.AspNetCore.csproj" />
+    <Project Path="src/Cure.Analyzers/Cure.Analyzers.csproj" />
+    <Project Path="src/Cure.Generators/Cure.Generators.csproj" />
+    <Project Path="src/Cure.AutoImport/Cure.AutoImport.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Cure.Tests/Cure.Tests.csproj" />
+  </Folder>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/Cure.Benchmarks/Cure.Benchmarks.csproj" />
+    <Project Path="benchmarks/Cure.LoadGen/Cure.LoadGen.csproj" />
+    <Project Path="benchmarks/baseline-dotnet/BaselineApi.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/reference-api/ReferenceApi.csproj" />
+    <Project Path="samples/reference-worker/ReferenceWorker.csproj" />
+    <Project Path="samples/aot-incompatible/AotIncompatible.csproj" />
+  </Folder>
+</Solution>

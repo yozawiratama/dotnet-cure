@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>cure</AssemblyName>
+    <RootNamespace>Cure.Cli</RootNamespace>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>cure</ToolCommandName>
+    <PackageId>$(CureProductName)</PackageId>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Cure.Core\Cure.Core.csproj" />
+    <ProjectReference Include="..\Cure.Publish\Cure.Publish.csproj" />
+    <ProjectReference Include="..\Cure.SizeOptimization\Cure.SizeOptimization.csproj" />
+    <ProjectReference Include="..\Cure.AutoImport\Cure.AutoImport.csproj" />
+    <ProjectReference Include="..\Cure.Analyzers\Cure.Analyzers.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\Cure.Generators\Cure.Generators.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="..\..\templates\**\*" Link="assets\templates\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\eng\build\**\*" Link="assets\build\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- Analyzer dan generator ikut dikirim sebagai aset agar proyek hasil `cure new` bisa memakainya tanpa feed NuGet. -->
+  <Target Name="CureCopyAnalyzerAssets" AfterTargets="Build">
+    <ItemGroup>
+      <CureAnalyzerAsset Include="..\Cure.Analyzers\bin\$(Configuration)\netstandard2.0\Cure.Analyzers.dll" />
+      <CureAnalyzerAsset Include="..\Cure.Generators\bin\$(Configuration)\netstandard2.0\Cure.Generators.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(CureAnalyzerAsset)" DestinationFolder="$(OutDir)assets\build\analyzers" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

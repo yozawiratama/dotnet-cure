@@ -1,0 +1,187 @@
+using System.Text.RegularExpressions;
+using Cure.Core;
+
+namespace Cure.Cli;
+
+/// <summary>Perintah yang mengorkestrasi SDK resmi tanpa menggantikannya.</summary>
+public static partial class SdkCommands
+{
+    private static readonly string[] ProjectOption = { "project" };
+    private static readonly string[] None = Array.Empty<string>();
+
+    public static async Task<int> DevAsync(IReadOnlyList<string> args, CureConsole console, CancellationToken ct)
+    {
+        var reader = CliApp.ParseOrReport(args, ProjectOption, None, forwardUnknown: true, console, "dev");
+        if (reader is null) return ExitCodes.Usage;
+        var project = CliApp.FindProject(reader.Value("project"), console);
+        if (project is null) return ExitCodes.Usage;
+
+        var sdkArgs = new List<string> { "run", "--project", project };
+        sdkArgs.AddRange(SplitForward(reader, out var appArgs));
+        if (appArgs.Count > 0 || reader.Positionals.Count > 0)
+        {
+            sdkArgs.Add("--");
+            sdkArgs.AddRange(reader.Positionals);
+            sdkArgs.AddRange(appArgs);
+        }
+        return await RunSdkAsync(sdkArgs, console, ct, "Aplikasi berhenti dengan kode bukan nol.",
+            "baca pesan error di atas; bila build gagal, jalankan 'cure build' untuk rinciannya.").ConfigureAwait(false);
+    }
+
+    public static async Task<int> BuildAsync(IReadOnlyList<string> args, CureConsole console, CancellationToken ct)
+    {
+        var reader = CliApp.ParseOrReport(args, ProjectOption, None, forwardUnknown: true, console, "build");
+        if (reader is null) return ExitCodes.Usage;
+        var sdkArgs = new List<string> { "build" };
+        if (reader.Value("project") is { } p) sdkArgs.Add(p);
+        else if (reader.Positionals.Count == 0 && DefaultSolution() is { } solution) sdkArgs.Add(solution);
+        sdkArgs.AddRange(reader.Positionals);
+        sdkArgs.AddRange(reader.Passthrough);
+        return await RunSdkAsync(sdkArgs, console, ct, "Build gagal.", "perbaiki error kompilasi yang ditampilkan di atas.").ConfigureAwait(false);
+    }
+
+    public static async Task<int> TestAsync(IReadOnlyList<string> args, CureConsole console, CancellationToken ct)
+    {
+        var reader = CliApp.ParseOrReport(args, ProjectOption, None, forwardUnknown: true, console, "test");
+        if (reader is null) return ExitCodes.Usage;
+        var sdkArgs = new List<string> { "test" };
+        if (reader.Value("project") is { } p) sdkArgs.Add(p);
+        else if (reader.Positionals.Count == 0 && DefaultSolution() is { } solution) sdkArgs.Add(solution);
+        sdkArgs.AddRange(reader.Positionals);
+        sdkArgs.AddRange(reader.Passthrough);
+        return await RunSdkAsync(sdkArgs, console, ct, "Ada tes yang gagal atau proyek tes tidak terbangun.",
+            "lihat nama tes yang gagal di atas; jalankan ulang satu tes dengan --filter.").ConfigureAwait(false);
+    }
+
+    public static async Task<int> BenchmarkAsync(IReadOnlyList<string> args, CureConsole console, CancellationToken ct)
+    {
+        var reader = CliApp.ParseOrReport(args, ProjectOption, None, forwardUnknown: true, console, "benchmark");
+        if (reader is null) return ExitCodes.Usage;
+        string? project = reader.Value("project");
+        if (project is null)
+        {
+            var candidates = Directory.EnumerateFiles(Directory.GetCurrentDirectory(), "*Benchmarks*.csproj", SearchOption.AllDirectories)
+                .Where(f => !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+                .ToList();
+            if (candidates.Count != 1)
+            {
+                console.Error($"Ditemukan {candidates.Count} proyek benchmark (*Benchmarks*.csproj).", "tentukan satu dengan --project <csproj>.");
+                return ExitCodes.Usage;
+            }
+            project = candidates[0];
+        }
+        var sdkArgs = new List<string> { "run", "-c", "Release", "--project", project, "--" };
+        sdkArgs.AddRange(reader.Positionals);
+        sdkArgs.AddRange(reader.Passthrough);
+        console.Info("Hasil benchmark hanya sah untuk mesin ini; catat CPU, RAM, OS, dan versi SDK saat melaporkannya.");
+        return await RunSdkAsync(sdkArgs, console, ct, "Benchmark gagal dijalankan.", "pastikan proyek terbangun dalam konfigurasi Release.").ConfigureAwait(false);
+    }
+
+    [GeneratedRegex(@"(?<sev>warning|error)\s+(?<code>[A-Z]+[0-9]+)\s*:")]
+    private static partial Regex DiagnosticRegex();
+
+    public static async Task<int> DiagnosticsAsync(IReadOnlyList<string> args, CureConsole console, CancellationToken ct)
+    {
+        var reader = CliApp.ParseOrReport(args, ProjectOption, None, forwardUnknown: true, console, "diagnostics");
+        if (reader is null) return ExitCodes.Usage;
+
+        var buildArgs = new List<string> { "build" };
+        if (reader.Value("project") is { } p) buildArgs.Add(p);
+        buildArgs.AddRange(new[] { "--no-incremental", "--nologo", "-p:CureQualityProfile=strict", "-p:TreatWarningsAsErrors=false" });
+        buildArgs.AddRange(reader.Passthrough);
+        console.Detail(ProcessRunner.Describe("dotnet", buildArgs));
+        var build = await ProcessRunner.RunAsync("dotnet", buildArgs, onLine: l => console.Detail(l), cancellationToken: ct).ConfigureAwait(false);
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var byCategory = new SortedDictionary<string, SortedDictionary<string, int>>(StringComparer.Ordinal);
+        int errors = 0;
+        foreach (var line in build.Output)
+        {
+            var m = DiagnosticRegex().Match(line);
+            if (!m.Success || !seen.Add(line.Trim())) continue;
+            if (m.Groups["sev"].Value == "error") errors++;
+            var code = m.Groups["code"].Value;
+            var category = Categorize(code);
+            if (!byCategory.TryGetValue(category, out var codes)) byCategory[category] = codes = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            codes[code] = codes.GetValueOrDefault(code) + 1;
+        }
+
+        console.Plain("CURE DIAGNOSTICS (profil strict)");
+        if (byCategory.Count == 0) console.Plain("  tidak ada temuan.");
+        foreach (var (category, codes) in byCategory)
+        {
+            console.Plain($"  {category}:");
+            foreach (var (code, count) in codes) console.Plain($"    {code} x{count}");
+        }
+
+        var auditArgs = new List<string> { "list" };
+        if (reader.Value("project") is { } ap) auditArgs.Add(ap);
+        auditArgs.AddRange(new[] { "package", "--vulnerable", "--include-transitive" });
+        console.Detail(ProcessRunner.Describe("dotnet", auditArgs));
+        var audit = await ProcessRunner.RunAsync("dotnet", auditArgs, cancellationToken: ct).ConfigureAwait(false);
+        console.Plain("  audit dependensi (dotnet list package --vulnerable):");
+        foreach (var line in audit.Output.Where(l => l.Trim().Length > 0)) console.Plain("    " + line.Trim());
+
+        if (build.ExitCode != 0 || errors > 0)
+        {
+            console.Error($"Build strict menghasilkan {errors} error.", "jalankan ulang dengan --verbose untuk melihat baris lengkapnya.");
+            return ExitCodes.BuildFailed;
+        }
+        return ExitCodes.Ok;
+    }
+
+    /// <summary>Kategori temuan dipisah: keamanan, kebenaran, kompatibilitas, performa (§6.5).</summary>
+    public static string Categorize(string code)
+    {
+        if (code.StartsWith("NU19", StringComparison.Ordinal) || code.StartsWith("CA2", StringComparison.Ordinal) && code.CompareTo("CA2100") >= 0 && code.CompareTo("CA2200") < 0
+            || code.StartsWith("CA3", StringComparison.Ordinal) || code.StartsWith("CA5", StringComparison.Ordinal))
+            return "keamanan";
+        if (code.StartsWith("IL", StringComparison.Ordinal) || code.StartsWith("CURE3", StringComparison.Ordinal) || code.StartsWith("LAI", StringComparison.Ordinal))
+            return "kompatibilitas";
+        if (code.StartsWith("CA18", StringComparison.Ordinal) || code.StartsWith("CURE4", StringComparison.Ordinal))
+            return "performa";
+        if (code.StartsWith("CS", StringComparison.Ordinal) || code.StartsWith("CURE", StringComparison.Ordinal) || code.StartsWith("CA", StringComparison.Ordinal))
+            return "kebenaran";
+        return "lainnya";
+    }
+
+    /// <summary>
+    /// Folder yang berisi solusi dan proyek sekaligus membuat 'dotnet build' bingung;
+    /// bila ada tepat satu solusi, itulah yang dipakai.
+    /// </summary>
+    private static string? DefaultSolution()
+    {
+        var cwd = Directory.GetCurrentDirectory();
+        var solutions = Directory.GetFiles(cwd, "*.slnx").Concat(Directory.GetFiles(cwd, "*.sln")).ToList();
+        return solutions.Count == 1 ? solutions[0] : null;
+    }
+
+    private static List<string> SplitForward(ArgReader reader, out List<string> appArgs)
+    {
+        // Untuk 'dev': opsi tak dikenal sebelum "--" milik dotnet run; setelahnya milik aplikasi.
+        // ArgReader menaruh keduanya di Passthrough secara berurutan; pemisah sudah dibuang,
+        // jadi opsi yang diawali '-' dianggap milik SDK dan sisanya milik aplikasi.
+        var sdk = new List<string>();
+        appArgs = new List<string>();
+        bool app = false;
+        foreach (var a in reader.Passthrough)
+        {
+            if (!app && a.StartsWith('-')) sdk.Add(a);
+            else { app = true; appArgs.Add(a); }
+        }
+        return sdk;
+    }
+
+    private static async Task<int> RunSdkAsync(List<string> sdkArgs, CureConsole console, CancellationToken ct, string failure, string nextStep)
+    {
+        console.Detail(ProcessRunner.Describe("dotnet", sdkArgs));
+        var result = await ProcessRunner.RunAsync("dotnet", sdkArgs, onLine: console.Plain, cancellationToken: ct).ConfigureAwait(false);
+        if (!result.Started)
+        {
+            console.Error("SDK .NET ('dotnet') tidak ditemukan di PATH.", $"pasang .NET SDK lalu jalankan '{ProductInfo.CommandName} doctor'.");
+            return ExitCodes.Failure;
+        }
+        if (result.ExitCode != 0) console.Error(failure, nextStep);
+        return result.ExitCode;
+    }
+}

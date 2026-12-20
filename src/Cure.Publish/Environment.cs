@@ -1,0 +1,183 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Cure.Core;
+
+namespace Cure.Publish;
+
+public sealed record ProjectFacts(string AssemblyName, string Version, string TargetFramework);
+
+/// <summary>Fakta proyek dan lingkungan, ditanyakan ke SDK resmi (bukan ditebak).</summary>
+public static partial class EnvironmentProbe
+{
+    public static async Task<ProjectFacts?> ReadProjectAsync(string projectPath, CancellationToken ct = default)
+    {
+        var result = await ProcessRunner.RunAsync("dotnet", new[]
+        {
+            "msbuild", projectPath, "-nologo",
+            "-getProperty:AssemblyName", "-getProperty:Version", "-getProperty:TargetFramework",
+        }, cancellationToken: ct).ConfigureAwait(false);
+        if (result.ExitCode != 0) return null;
+        var json = string.Join("\n", result.Output);
+        int start = json.IndexOf('{');
+        if (start < 0) return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(json[start..]);
+            var props = doc.RootElement.GetProperty("Properties");
+            return new ProjectFacts(
+                props.GetProperty("AssemblyName").GetString() ?? "",
+                props.GetProperty("Version").GetString() ?? "",
+                props.GetProperty("TargetFramework").GetString() ?? "");
+        }
+        catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Folder antara (obj) khusus RID untuk konfigurasi Release. Dipakai untuk memaksa analisis
+    /// ulang: build inkremental melewati kompilasi dan dengan itu ikut menelan peringatan IL.
+    /// Mengembalikan <c>null</c> bila tidak bisa dipastikan aman untuk dihapus.
+    /// </summary>
+    public static async Task<string?> RidIntermediateDirectoryAsync(string projectPath, string rid, CancellationToken ct = default)
+    {
+        var result = await ProcessRunner.RunAsync("dotnet", new[]
+        {
+            "msbuild", projectPath, "-nologo", "-p:Configuration=Release", "-p:RuntimeIdentifier=" + rid,
+            "-getProperty:IntermediateOutputPath",
+        }, cancellationToken: ct).ConfigureAwait(false);
+        if (result.ExitCode != 0) return null;
+        var value = result.Output.Select(l => l.Trim()).LastOrDefault(l => l.Length > 0);
+        if (string.IsNullOrEmpty(value)) return null;
+        var full = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(projectPath))!, value));
+        var segments = full.Split(new[] { '\\', '/' }, StringSplitOptions.RemoveEmptyEntries);
+        // Pagar: hanya folder yang jelas-jelas folder antara per-RID.
+        return segments.Contains(rid, StringComparer.OrdinalIgnoreCase) && segments.Contains("obj", StringComparer.OrdinalIgnoreCase) ? full : null;
+    }
+
+    public static async Task<string> SdkVersionAsync(CancellationToken ct = default)
+    {
+        var r = await ProcessRunner.RunAsync("dotnet", new[] { "--version" }, cancellationToken: ct).ConfigureAwait(false);
+        return r.ExitCode == 0 && r.Output.Count > 0 ? r.Output[0].Trim() : "unknown";
+    }
+
+    public static async Task<bool> CommandWorksAsync(string file, params string[] args)
+    {
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            var r = await ProcessRunner.RunAsync(file, args, cancellationToken: cts.Token).ConfigureAwait(false);
+            return r.Started && r.ExitCode == 0;
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Mengubah jalur Windows menjadi jalur WSL lewat <c>wslpath</c>.</summary>
+    public static async Task<string?> ToWslPathAsync(string windowsPath)
+    {
+        var r = await ProcessRunner.RunAsync("wsl", new[] { "-e", "wslpath", "-a", windowsPath }).ConfigureAwait(false);
+        return r.ExitCode == 0 && r.Output.Count > 0 ? StripNul(r.Output[0]).Trim() : null;
+    }
+
+    /// <summary>wsl.exe kadang menulis UTF-16; buang NUL agar teks terbaca.</summary>
+    public static string StripNul(string s) => s.Replace("\0", "", StringComparison.Ordinal);
+
+    [GeneratedRegex(@"(\d+\.\d+)\s*$")]
+    private static partial Regex TrailingVersion();
+
+    public static async Task<string?> GlibcVersionAsync(bool viaWsl)
+    {
+        var r = viaWsl
+            ? await ProcessRunner.RunAsync("wsl", new[] { "-e", "ldd", "--version" }).ConfigureAwait(false)
+            : await ProcessRunner.RunAsync("ldd", new[] { "--version" }).ConfigureAwait(false);
+        if (!r.Started || r.Output.Count == 0) return null;
+        var m = TrailingVersion().Match(StripNul(r.Output[0]));
+        return m.Success ? m.Groups[1].Value : null;
+    }
+}
+
+public sealed record NativeDependencyResult(string Discovery, List<string>? Libraries);
+
+/// <summary>Daftar pustaka native yang dibutuhkan executable, bila bisa ditemukan (DEP-007).</summary>
+public static partial class NativeDependencyInspector
+{
+    [GeneratedRegex(@"^\s*(?<name>\S+)\s*(=>\s*(?<path>\S+))?")]
+    private static partial Regex LddLine();
+
+    public static async Task<NativeDependencyResult> InspectAsync(string executablePath, TargetInfo target, HostInfo host)
+    {
+        if (target.Os != "linux" || !File.Exists(executablePath)) return new NativeDependencyResult("not-available", null);
+
+        ProcessResult r;
+        string discovery;
+        if (host.Os == "linux")
+        {
+            r = await ProcessRunner.RunAsync("ldd", new[] { executablePath }).ConfigureAwait(false);
+            discovery = "ldd";
+        }
+        else if (host.Os == "win")
+        {
+            var wslPath = await EnvironmentProbe.ToWslPathAsync(executablePath).ConfigureAwait(false);
+            if (wslPath is null) return new NativeDependencyResult("not-available", null);
+            r = await ProcessRunner.RunAsync("wsl", new[] { "-e", "ldd", wslPath }).ConfigureAwait(false);
+            discovery = "ldd (wsl)";
+        }
+        else
+        {
+            return new NativeDependencyResult("not-available", null);
+        }
+
+        if (!r.Started || r.ExitCode != 0) return new NativeDependencyResult("not-available", null);
+        var libs = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var raw in r.Output)
+        {
+            var line = EnvironmentProbe.StripNul(raw);
+            var m = LddLine().Match(line);
+            if (!m.Success) continue;
+            var name = m.Groups["name"].Value;
+            if (name.Length == 0 || name.StartsWith("linux-vdso", StringComparison.Ordinal)) continue;
+            libs.Add(Path.GetFileName(name));
+        }
+        return new NativeDependencyResult(discovery, libs.ToList());
+    }
+}
+
+/// <summary>Kemasan container: gambar dasar dan isi runtime harus terlihat (§6.2).</summary>
+public static class ContainerFile
+{
+    public static ContainerInfo Describe(TargetInfo target, DeploymentMode mode)
+    {
+        bool musl = target.Libc == "musl";
+        string baseImage = mode == DeploymentMode.FrameworkDependent
+            ? (musl ? "mcr.microsoft.com/dotnet/aspnet:10.0-alpine" : "mcr.microsoft.com/dotnet/aspnet:10.0")
+            : (musl ? "mcr.microsoft.com/dotnet/runtime-deps:10.0-alpine" : "mcr.microsoft.com/dotnet/runtime-deps:10.0");
+        return new ContainerInfo
+        {
+            BaseImage = baseImage,
+            IncludesDotnetRuntime = mode != DeploymentMode.NativeAot,
+        };
+    }
+
+    public static string Render(ContainerInfo info, string appName, DeploymentMode mode)
+    {
+        string entry = mode == DeploymentMode.FrameworkDependent
+            ? $"ENTRYPOINT [\"dotnet\", \"/app/{appName}.dll\"]"
+            : $"ENTRYPOINT [\"/app/{appName}\"]";
+        return string.Join("\n", new[]
+        {
+            $"# Dihasilkan oleh {ProductInfo.CommandName} publish --package container",
+            $"# Mode: {Names.Of(mode)}; runtime .NET di dalam image: {(info.IncludesDotnetRuntime ? "ya" : "tidak")}",
+            $"FROM {info.BaseImage}",
+            "WORKDIR /app",
+            "COPY . /app",
+            "# Hak paling rendah: pengguna non-root bawaan image .NET.",
+            "USER $APP_UID",
+            entry,
+            "",
+        });
+    }
+}

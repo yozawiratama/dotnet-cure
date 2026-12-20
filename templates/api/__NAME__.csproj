@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <Import Project="cure\Cure.Quality.props" Condition="Exists('cure\Cure.Quality.props')" />
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>__NS__</RootNamespace>
+    <!-- Peringatan trim/AOT muncul sejak build biasa, bukan baru saat publish. -->
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
+    <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
+    <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
+    <CureAutoImport>__AUTOIMPORT__</CureAutoImport>
+    <CureEmitBuildInfo>true</CureEmitBuildInfo>
+    <DefaultItemExcludes>$(DefaultItemExcludes);artifacts\**;cure\**;tests\**</DefaultItemExcludes>
+  </PropertyGroup>
+
+  <Import Project="cure\Cure.AutoImport.targets" Condition="Exists('cure\Cure.AutoImport.targets')" />
+
+</Project>

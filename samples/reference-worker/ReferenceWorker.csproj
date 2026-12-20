@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+  <Import Project="..\..\eng\build\Cure.Quality.props" />
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
+    <DefaultItemExcludes>$(DefaultItemExcludes);artifacts\**</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <ProjectReference Include="..\..\src\Cure.Hosting\Cure.Hosting.csproj" />
+    <ProjectReference Include="..\..\src\Cure.Async\Cure.Async.csproj" />
+  </ItemGroup>
+</Project>

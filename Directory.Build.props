@@ -1,0 +1,15 @@
+<Project>
+  <PropertyGroup>
+    <!-- Nama produk masih sementara: ubah di sini dan di src/Cure.Core/ProductInfo.cs. -->
+    <CureProductName>dotnet-cure</CureProductName>
+    <Version>0.1.0</Version>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <WarningsAsErrors>$(WarningsAsErrors);nullable</WarningsAsErrors>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+</Project>

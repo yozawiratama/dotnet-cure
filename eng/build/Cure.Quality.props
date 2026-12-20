@@ -1,0 +1,42 @@
+<Project>
+  <!--
+    Profil mutu Cure. Ini bundel kebijakan, bukan bahasa atau runtime berbeda.
+    Setiap aturan bisa ditimpa lewat .editorconfig atau properti proyek.
+    Profil dipilih lewat -p:CureQualityProfile=dev|production|strict (cure publish menyetelnya).
+  -->
+  <PropertyGroup>
+    <CureQualityProfile Condition="'$(CureQualityProfile)' == ''">dev</CureQualityProfile>
+    <Nullable>enable</Nullable>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>latest</AnalysisLevel>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(CureQualityProfile)' == 'production' or '$(CureQualityProfile)' == 'strict'">
+    <!-- Hanya diagnostik kebenaran terpilih yang dinaikkan; peringatan pihak ketiga tidak disapu rata. -->
+    <WarningsAsErrors>$(WarningsAsErrors);nullable</WarningsAsErrors>
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(CureQualityProfile)' == 'strict'">
+    <AnalysisMode>Recommended</AnalysisMode>
+    <!-- SDK mengisi TreatWarningsAsErrors=false sebagai bawaan, jadi saklar sendiri dipakai untuk memilih keluar. -->
+    <TreatWarningsAsErrors Condition="'$(CureStrictWarningsAsErrors)' != 'false'">true</TreatWarningsAsErrors>
+    <NuGetAuditLevel>low</NuGetAuditLevel>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <GlobalAnalyzerConfigFiles Include="$(MSBuildThisFileDirectory)cure-$(CureQualityProfile).globalconfig"
+                               Condition="Exists('$(MSBuildThisFileDirectory)cure-$(CureQualityProfile).globalconfig')" />
+    <Analyzer Include="$(MSBuildThisFileDirectory)analyzers\Cure.Analyzers.dll"
+              Condition="Exists('$(MSBuildThisFileDirectory)analyzers\Cure.Analyzers.dll')" />
+    <Analyzer Include="$(MSBuildThisFileDirectory)analyzers\Cure.Generators.dll"
+              Condition="Exists('$(MSBuildThisFileDirectory)analyzers\Cure.Generators.dll')" />
+    <CompilerVisibleProperty Include="CureQualityProfile" />
+    <CompilerVisibleProperty Include="CureEmitBuildInfo" />
+    <CompilerVisibleProperty Include="RuntimeIdentifier" />
+    <CompilerVisibleProperty Include="PublishAot" />
+  </ItemGroup>
+</Project>

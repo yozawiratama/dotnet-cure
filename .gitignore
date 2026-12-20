@@ -1,0 +1,10 @@
+bin/
+obj/
+artifacts/
+BenchmarkDotNet.Artifacts/
+*.user
+.vs/
+benchmarks/rust/target/
+benchmarks/go/*.exe
+benchmarks/go/bench-go
+.e2e/

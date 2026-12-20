@@ -1,0 +1,59 @@
+<Project>
+  <!--
+    Cure.AutoImport: resolusi impor sebelum kompilasi C#. Opt-in lewat <CureAutoImport>true</CureAutoImport>.
+    Hasilnya berkas C# biasa di obj/, sehingga 'dotnet build' memakai aturan yang sama dengan 'cure build'.
+    Bila CLI 'cure' tidak ada, build GAGAL dengan pesan jelas; tidak pernah memakai hasil lama diam-diam.
+  -->
+  <PropertyGroup>
+    <CureConfigFile Condition="'$(CureConfigFile)' == ''">$(MSBuildProjectDirectory)\cure.json</CureConfigFile>
+    <CureCliCommand Condition="'$(CureCliCommand)' == ''">cure</CureCliCommand>
+    <CureAutoImportMode Condition="'$(CureAutoImportMode)' == ''">strict</CureAutoImportMode>
+  </PropertyGroup>
+
+  <Target Name="CureAutoImportResolve"
+          BeforeTargets="CoreCompile"
+          DependsOnTargets="ResolveReferences;GenerateGlobalUsings"
+          Condition="'$(CureAutoImport)' == 'true' and '$(DesignTimeBuild)' != 'true'">
+    <!-- Dihitung di dalam target: saat berkas ini diimpor, IntermediateOutputPath belum terisi. -->
+    <PropertyGroup>
+      <CureAutoImportOutput>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)CureAutoImports.g.cs</CureAutoImportOutput>
+      <CureAutoImportOutput Condition="$([System.IO.Path]::IsPathRooted('$(IntermediateOutputPath)'))">$(IntermediateOutputPath)CureAutoImports.g.cs</CureAutoImportOutput>
+      <CureAutoImportRsp>$([System.IO.Path]::GetDirectoryName('$(CureAutoImportOutput)'))\cure-autoimport.rsp</CureAutoImportRsp>
+    </PropertyGroup>
+    <ItemGroup>
+      <_CureRspLine Include="out=$(CureAutoImportOutput)" />
+      <_CureRspLine Include="config=$(CureConfigFile)" />
+      <_CureRspLine Include="mode=$(CureAutoImportMode)" />
+      <_CureRspLine Include="assembly=$(AssemblyName)" />
+      <_CureRspLine Include="define=$([MSBuild]::Escape('$(DefineConstants)'))" />
+      <_CureRspLine Include="@(Compile->'src=%(FullPath)')" />
+      <_CureRspLine Include="@(ReferencePath->'ref=%(FullPath)')" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(CureAutoImportRsp)" Lines="@(_CureRspLine)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <Delete Files="$(CureAutoImportOutput)" Condition="'$(CureAutoImportMode)' != 'diagnostic'" />
+    <Exec Command="$(CureCliCommand) autoimport resolve --rsp &quot;$(CureAutoImportRsp)&quot;" IgnoreExitCode="true">
+      <Output TaskParameter="ExitCode" PropertyName="_CureAutoImportExit" />
+    </Exec>
+    <Error Condition="'$(_CureAutoImportExit)' == '9009' or '$(_CureAutoImportExit)' == '127'"
+           Code="LAI9001"
+           Text="Proyek ini memakai Cure.AutoImport tetapi CLI '$(CureCliCommand)' tidak ditemukan. Pasang CLI cure atau setel properti CureCliCommand, lalu jalankan 'cure build'. Build dihentikan agar tidak mengompilasi hasil impor yang basi." />
+    <Error Condition="'$(_CureAutoImportExit)' != '0'" Code="LAI9002"
+           Text="Cure.AutoImport gagal (kode $(_CureAutoImportExit)). Lihat diagnostik LAI di atas." />
+    <ItemGroup Condition="Exists('$(CureAutoImportOutput)')">
+      <Compile Include="$(CureAutoImportOutput)" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Build design-time (IDE): pakai hasil terakhir bila ada, tanpa menjalankan resolver. -->
+  <Target Name="CureAutoImportDesignTime"
+          BeforeTargets="CoreCompile"
+          Condition="'$(CureAutoImport)' == 'true' and '$(DesignTimeBuild)' == 'true'">
+    <PropertyGroup>
+      <CureAutoImportOutput>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)CureAutoImports.g.cs</CureAutoImportOutput>
+      <CureAutoImportOutput Condition="$([System.IO.Path]::IsPathRooted('$(IntermediateOutputPath)'))">$(IntermediateOutputPath)CureAutoImports.g.cs</CureAutoImportOutput>
+    </PropertyGroup>
+    <ItemGroup Condition="Exists('$(CureAutoImportOutput)')">
+      <Compile Include="$(CureAutoImportOutput)" />
+    </ItemGroup>
+  </Target>
+</Project>

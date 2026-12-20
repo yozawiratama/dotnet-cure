@@ -22,8 +22,12 @@
 
   <PropertyGroup Condition="'$(CureQualityProfile)' == 'strict'">
     <AnalysisMode>Recommended</AnalysisMode>
-    <!-- SDK mengisi TreatWarningsAsErrors=false sebagai bawaan, jadi saklar sendiri dipakai untuk memilih keluar. -->
-    <TreatWarningsAsErrors Condition="'$(CureStrictWarningsAsErrors)' != 'false'">true</TreatWarningsAsErrors>
+    <!--
+      Strict menaikkan diagnostik TERPILIH lewat cure-strict.globalconfig, bukan semua peringatan:
+      preferensi gaya tidak boleh menjadi kegagalan build (filosofi 5.3, AN-009).
+      Menyapu rata tetap bisa, tetapi harus diminta: -p:CureStrictWarningsAsErrors=true.
+    -->
+    <TreatWarningsAsErrors Condition="'$(CureStrictWarningsAsErrors)' == 'true'">true</TreatWarningsAsErrors>
     <NuGetAuditLevel>low</NuGetAuditLevel>
   </PropertyGroup>
 

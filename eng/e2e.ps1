@@ -143,7 +143,7 @@ try {
     # Dikutip: PowerShell memecah '-nama:nilai' saat diteruskan lewat fungsi.
     $r = Cure build '-p:CureQualityProfile=strict' '--no-incremental'
     Check "profil strict: temuan yang sama menggagalkan build" ($r.Code -ne 0 -and $r.Out -match "error CURE1001")
-    Check "profil strict: peringatan biasa ikut jadi error" ($r.Out -match "error CA1050")
+    Check "profil strict: preferensi gaya TIDAK ikut jadi error" ($r.Out -match "warning CA1050" -and $r.Out -notmatch "error CA1050")
     Pop-Location
 }
 finally {

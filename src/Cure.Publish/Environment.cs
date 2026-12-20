@@ -49,7 +49,18 @@ public static partial class EnvironmentProbe
         }, cancellationToken: ct).ConfigureAwait(false);
         if (result.ExitCode != 0) return null;
         var value = result.Output.Select(l => l.Trim()).LastOrDefault(l => l.Length > 0);
+        return ResolveRidIntermediateDirectory(projectPath, value, rid);
+    }
+
+    /// <summary>
+    /// MSBuild mengembalikan <c>obj\Release/net10.0/linux-x64/</c> juga di Linux. Di sana garis miring
+    /// terbalik adalah karakter nama biasa, jadi tanpa penormalan jalurnya menunjuk folder yang tidak
+    /// ada, penghapusan menjadi tanpa-efek, dan gerbang AOT lolos palsu (terbukti 2026-12-20).
+    /// </summary>
+    internal static string? ResolveRidIntermediateDirectory(string projectPath, string? value, string rid)
+    {
         if (string.IsNullOrEmpty(value)) return null;
+        value = value.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar);
         var full = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(projectPath))!, value));
         var segments = full.Split(new[] { '\\', '/' }, StringSplitOptions.RemoveEmptyEntries);
         // Pagar: hanya folder yang jelas-jelas folder antara per-RID.

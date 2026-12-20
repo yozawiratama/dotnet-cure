@@ -38,6 +38,12 @@ publish "worker-${native#linux-}" samples/reference-worker/ReferenceWorker.cspro
 
 $CURE publish --project samples/aot-incompatible/AotIncompatible.csproj --target "$native" --output "$OUT/bad" >/dev/null 2>&1
 [ $? -eq 3 ]; check "sampel tak kompatibel = exit 3" $?
+# Publish kedua memakai folder obj yang sudah terisi: gerbang tidak boleh lolos karena build inkremental.
+$CURE publish --project samples/aot-incompatible/AotIncompatible.csproj --target "$native" --output "$OUT/bad" >/dev/null 2>&1
+[ $? -eq 3 ]; check "sampel tak kompatibel = exit 3 pada publish kedua" $?
+$CURE publish --project samples/aot-incompatible/AotIncompatible.csproj --target "$native" --allow-fallback self-contained --output "$OUT/fallback" >"$OUT/fallback.log" 2>&1
+check "fallback eksplisit ke self-contained berhasil" $?
+grep -q '"deploymentMode": "self-contained"' "$OUT/fallback/cure-publish.json" 2>/dev/null; check "manifest fallback: self-contained, bukan native-aot" $?
 [ ! -e "$OUT/bad" ] && [ ! -e "$OUT/bad.staging" ]; check "artefak yang ditolak tidak tertinggal" $?
 $CURE publish --project samples/reference-api/ReferenceApi.csproj --target win-x64 --output "$OUT/win" >/dev/null 2>&1
 [ $? -eq 4 ]; check "NativeAOT lintas OS ditolak = exit 4" $?

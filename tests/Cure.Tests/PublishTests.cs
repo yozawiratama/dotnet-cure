@@ -70,6 +70,23 @@ public class PublishTests
     }
 
     [Fact]
+    public void Rid_intermediate_directory_is_a_real_path_whatever_separators_msbuild_returns()
+    {
+        // Bentuk persis yang dikembalikan MSBuild di Linux: campuran '\' dan '/'.
+        var root = Path.Combine(Path.GetTempPath(), "cure-test-" + Guid.NewGuid().ToString("N"));
+        var expected = Path.Combine(root, "obj", "Release", "net10.0", "linux-x64");
+        Directory.CreateDirectory(expected);
+        try
+        {
+            var resolved = EnvironmentProbe.ResolveRidIntermediateDirectory(Path.Combine(root, "App.csproj"), "obj\\Release/net10.0/linux-x64/", "linux-x64");
+            Assert.NotNull(resolved);
+            Assert.True(Directory.Exists(resolved), $"jalur hasil tidak menunjuk folder yang ada: {resolved}");
+            Assert.Null(EnvironmentProbe.ResolveRidIntermediateDirectory(Path.Combine(root, "App.csproj"), "obj\\Release/net10.0/", "linux-x64"));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public void Cross_architecture_native_build_on_linux_uses_target_objcopy()
     {
         TargetInfo.TryParse("linux-arm64", out var arm64, out _);

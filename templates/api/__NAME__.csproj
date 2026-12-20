@@ -16,6 +16,13 @@
     <DefaultItemExcludes>$(DefaultItemExcludes);artifacts\**;cure\**;tests\**</DefaultItemExcludes>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- The project's own namespace is visible in every file, so Program.cs needs no using line. -->
+    <Using Include="__NS__" />
+  </ItemGroup>
+
   <Import Project="cure\Cure.AutoImport.targets" Condition="Exists('cure\Cure.AutoImport.targets')" />
+  <!-- CureApp.Build and the generated JSON context. Opt out of the latter with <CureJson>false</CureJson>. -->
+  <Import Project="cure\Cure.App.targets" Condition="Exists('cure\Cure.App.targets')" />
 
 </Project>

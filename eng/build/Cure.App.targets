@@ -1,0 +1,61 @@
+<Project>
+  <!--
+    Cure.App: the pieces that keep Program.cs of an API short.
+      1. cure/CureApp.cs is compiled into web projects (CureApp.Build).
+      2. Before C# compilation, 'cure json resolve' writes the System.Text.Json context for every
+         record in the project into obj/. Opt out with <CureJson>false</CureJson>.
+    When the 'cure' CLI is missing the build FAILS with a clear message; it never silently reuses an old result.
+    Import this file after Cure.AutoImport.targets.
+  -->
+  <PropertyGroup>
+    <CureCliCommand Condition="'$(CureCliCommand)' == ''">cure</CureCliCommand>
+    <CureApp Condition="'$(CureApp)' == '' and '$(UsingMicrosoftNETSdkWeb)' == 'true'">true</CureApp>
+    <CureJson Condition="'$(CureJson)' == ''">$(CureApp)</CureJson>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(CureApp)' == 'true'">
+    <Compile Include="$(MSBuildThisFileDirectory)CureApp.cs" Link="cure\CureApp.cs" />
+  </ItemGroup>
+
+  <Target Name="CureJsonResolve"
+          BeforeTargets="CoreCompile"
+          Condition="'$(CureJson)' == 'true' and '$(DesignTimeBuild)' != 'true'">
+    <!-- Computed inside the target: IntermediateOutputPath is not set yet when this file is imported. -->
+    <PropertyGroup>
+      <CureJsonOutput>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)CureJsonContext.g.cs</CureJsonOutput>
+      <CureJsonOutput Condition="$([System.IO.Path]::IsPathRooted('$(IntermediateOutputPath)'))">$(IntermediateOutputPath)CureJsonContext.g.cs</CureJsonOutput>
+      <CureJsonRsp>$([System.IO.Path]::GetDirectoryName('$(CureJsonOutput)'))\cure-json.rsp</CureJsonRsp>
+    </PropertyGroup>
+    <ItemGroup>
+      <_CureJsonRspLine Include="out=$(CureJsonOutput)" />
+      <_CureJsonRspLine Include="define=$([MSBuild]::Escape('$(DefineConstants)'))" />
+      <_CureJsonRspLine Include="@(Compile->'src=%(FullPath)')" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(CureJsonRsp)" Lines="@(_CureJsonRspLine)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <Delete Files="$(CureJsonOutput)" />
+    <Exec Command="$(CureCliCommand) json resolve --rsp &quot;$(CureJsonRsp)&quot;" IgnoreExitCode="true">
+      <Output TaskParameter="ExitCode" PropertyName="_CureJsonExit" />
+    </Exec>
+    <Error Condition="'$(_CureJsonExit)' == '9009' or '$(_CureJsonExit)' == '127'"
+           Code="LJS9001"
+           Text="This project lets Cure write its JSON context but the CLI '$(CureCliCommand)' was not found. Install the cure CLI or set the CureCliCommand property, then run 'cure build'. To write the JsonSerializerContext by hand instead, set &lt;CureJson&gt;false&lt;/CureJson&gt;. The build stops so that a stale generated context is never compiled." />
+    <Error Condition="'$(_CureJsonExit)' != '0'" Code="LJS9002"
+           Text="'cure json resolve' failed (code $(_CureJsonExit)). See the message above." />
+    <ItemGroup Condition="Exists('$(CureJsonOutput)')">
+      <Compile Include="$(CureJsonOutput)" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Design-time build (IDE): use the last result when there is one, without running the CLI. -->
+  <Target Name="CureJsonDesignTime"
+          BeforeTargets="CoreCompile"
+          Condition="'$(CureJson)' == 'true' and '$(DesignTimeBuild)' == 'true'">
+    <PropertyGroup>
+      <CureJsonOutput>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)CureJsonContext.g.cs</CureJsonOutput>
+      <CureJsonOutput Condition="$([System.IO.Path]::IsPathRooted('$(IntermediateOutputPath)'))">$(IntermediateOutputPath)CureJsonContext.g.cs</CureJsonOutput>
+    </PropertyGroup>
+    <ItemGroup Condition="Exists('$(CureJsonOutput)')">
+      <Compile Include="$(CureJsonOutput)" />
+    </ItemGroup>
+  </Target>
+</Project>

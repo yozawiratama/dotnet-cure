@@ -43,12 +43,26 @@ Check "bahasa: CURE_LANG=id memberi pesan Indonesia" ($r.Out -match "eksperiment
         Check "new $kind" ($r.Code -eq 0 -and (Test-Path "$name\$name.csproj") -and (Test-Path "$name\cure\analyzers\Cure.Analyzers.dll"))
         Push-Location $name
         $r = Cure build;        Check "build $kind (0 peringatan)" ($r.Code -eq 0 -and $r.Out -match "0 Warning") ($r.Out -split "`n" | Select-String "warning|error" | Select-Object -First 1)
-        if ($kind -eq "api") { $r = Cure test; Check "test api" ($r.Code -eq 0 -and $r.Out -match "Passed!") }
+        if ($kind -eq "api") {
+            $r = Cure test; Check "test api" ($r.Code -eq 0 -and $r.Out -match "Passed!")
+            $prog = Get-Content Program.cs -Raw
+            Check "templat api: Program.cs ringkas, tanpa builder/smoke/context tulisan tangan" ((Get-Content Program.cs).Count -le 6 -and $prog -match "CureApp\.Build\(args\)" -and $prog -notmatch "JsonSerializerContext|--smoke|using ")
+            $r = Cure build "-p:CureQualityProfile=strict" --no-incremental
+            Check "templat api: lolos profil strict apa adanya" ($r.Code -eq 0 -and $r.Out -notmatch "warning CA|warning CURE") ($r.Out -split "`n" | Select-String "warning CA|error" | Select-Object -First 1)
+            $ctx = Get-ChildItem obj -Recurse -Filter CureJsonContext.g.cs | Select-Object -First 1
+            Check "CureJson: context ditulis ke obj dan memuat record proyek" ($ctx -and ((Get-Content $ctx.FullName -Raw) -match "typeof\(global::DemoApi\.Greeting\)") -and -not (Test-Path CureJsonContext.g.cs))
+        }
         Pop-Location
     }
     $r = Cure new api DemoApi;  Check "new: menolak menimpa folder yang ada" ($r.Code -ne 0)
     $plain = (dotnet build DemoWorker\DemoWorker.csproj -nologo -v q 2>&1 | ForEach-Object { "$_" }) -join "`n"
     Check "proyek hasil templat tetap bisa dibangun 'dotnet build' biasa" ($LASTEXITCODE -eq 0)
+
+    # Nama CLI yang pasti tidak ada: uji ini tidak boleh bergantung pada apakah cure terpasang global.
+    $plain = (dotnet build DemoApi\DemoApi.csproj -nologo -v q -p:CureCliCommand=cure-tidak-terpasang 2>&1 | ForEach-Object { "$_" }) -join "`n"
+    Check "CureJson: 'dotnet build' tanpa CLI gagal jelas (LJS9001)" ($LASTEXITCODE -ne 0 -and $plain -match "LJS9001")
+    $plain = (dotnet build DemoApi\DemoApi.csproj -nologo -v q -p:CureCliCommand=cure-tidak-terpasang -p:CureJson=false 2>&1 | ForEach-Object { "$_" }) -join "`n"
+    Check "CureJson=false: build tidak lagi membutuhkan CLI" ($LASTEXITCODE -eq 0) ($plain -split "`n" | Select-String "error" | Select-Object -First 1)
 
     # --- publish: target wajib, NativeAOT, manifest, smoke -----------------------------------
     Push-Location DemoApi
@@ -57,14 +71,16 @@ Check "bahasa: CURE_LANG=id memberi pesan Indonesia" ($r.Out -match "eksperiment
     $env:ASPNETCORE_URLS = "http://127.0.0.1:5199"
     $dev = Start-Process $cure -ArgumentList "dev" -PassThru -WindowStyle Hidden -RedirectStandardOutput "$WorkDir\dev.out" -RedirectStandardError "$WorkDir\dev.err"
     $env:ASPNETCORE_URLS = $null
-    $up = $false; $http = [System.Net.Http.HttpClient]::new(); $clock = [System.Diagnostics.Stopwatch]::StartNew()
+    $up = $false; $body = ""; $http = [System.Net.Http.HttpClient]::new(); $clock = [System.Diagnostics.Stopwatch]::StartNew()
     while ($clock.Elapsed.TotalSeconds -lt 90 -and -not $dev.HasExited) {
         try { if ($http.GetAsync("http://127.0.0.1:5199/health/live").GetAwaiter().GetResult().IsSuccessStatusCode) { $up = $true; break } } catch { }
         Start-Sleep -Milliseconds 500
     }
+    if ($up) { try { $body = $http.GetStringAsync("http://127.0.0.1:5199/").GetAwaiter().GetResult() } catch { $body = "$_" } }
     $http.Dispose()
     if (-not $dev.HasExited) { taskkill /PID $dev.Id /T /F | Out-Null }   # hanya pohon proses milik uji ini
     Check "dev: aplikasi templat menyala dan menjawab /health/live" $up
+    Check "dev: GET / memberi JSON dari record" ($body -match '"service":"DemoApi"' -and $body -match '"status":"ok"') $body
     Start-Sleep -Seconds 1
 
     $r = Cure publish --target win-x64 --profile lean-production
@@ -77,8 +93,53 @@ Check "bahasa: CURE_LANG=id memberi pesan Indonesia" ($r.Out -match "eksperiment
     $r = Cure smoke --publish-dir $dir
     $m = Get-Content "$dir\cure-publish.json" -Raw | ConvertFrom-Json
     Check "smoke win-x64: jalan, tetapi TIDAK diklaim bersih" ($r.Code -eq 0 -and $m.cleanEnvironmentTest.status -eq "passed-unclean")
+    # Biner native: JSON dari context yang dihasilkan harus jalan tanpa refleksi.
+    $env:ASPNETCORE_URLS = "http://127.0.0.1:5198"
+    $aot = Start-Process "$dir\DemoApi.exe" -PassThru -WindowStyle Hidden -RedirectStandardOutput "$WorkDir\aot.out" -RedirectStandardError "$WorkDir\aot.err"
+    $env:ASPNETCORE_URLS = $null
+    $body = ""; $http = [System.Net.Http.HttpClient]::new(); $clock = [System.Diagnostics.Stopwatch]::StartNew()
+    while ($clock.Elapsed.TotalSeconds -lt 30 -and -not $aot.HasExited) {
+        try { $body = $http.GetStringAsync("http://127.0.0.1:5198/").GetAwaiter().GetResult(); break } catch { Start-Sleep -Milliseconds 300 }
+    }
+    $http.Dispose()
+    if (-not $aot.HasExited) { taskkill /PID $aot.Id /T /F | Out-Null }   # hanya proses milik uji ini
+    Check "NativeAOT: GET / memberi JSON dari context yang dihasilkan" ($body -match '"service":"DemoApi"') $body
     $r = Cure publish --target linux-x64
     Check "NativeAOT lintas OS ditolak = exit 4" ($r.Code -eq 4 -and -not (Test-Path "artifacts\publish\linux-x64"))
+    Pop-Location
+
+    # --- CureApp: record baru, koleksi, smoke gagal, bersama AutoImport ---------------------
+    $r = Cure new api DemoShop --autoimport
+    Push-Location DemoShop
+    Set-Content Program.cs @"
+var app = CureApp.Build(args);
+app.MapGet("/items", () => new[] { new Item(1, "a"), new Item(2, "b") });
+app.MapGet("/list", () => new List<Item> { new(3, "c") });
+await app.RunAsync();
+"@
+    Set-Content Item.cs "namespace DemoShop;`npublic record Item(int Id, string Name);"
+    $r = Cure build
+    Check "CureApp + AutoImport: record baru terbangun tanpa menyentuh context" ($r.Code -eq 0) ($r.Out -split "`n" | Select-String "error" | Select-Object -First 1)
+    $env:ASPNETCORE_URLS = "http://127.0.0.1:5197"
+    $shop = Start-Process dotnet -ArgumentList "bin\Debug\net10.0\DemoShop.dll" -PassThru -WindowStyle Hidden -RedirectStandardOutput "$WorkDir\shop.out" -RedirectStandardError "$WorkDir\shop.err"
+    $env:ASPNETCORE_URLS = $null
+    $items = ""; $list = ""; $http = [System.Net.Http.HttpClient]::new(); $clock = [System.Diagnostics.Stopwatch]::StartNew()
+    while ($clock.Elapsed.TotalSeconds -lt 30 -and -not $shop.HasExited) {
+        try { $items = $http.GetStringAsync("http://127.0.0.1:5197/items").GetAwaiter().GetResult(); $list = $http.GetStringAsync("http://127.0.0.1:5197/list").GetAwaiter().GetResult(); break } catch { Start-Sleep -Milliseconds 300 }
+    }
+    $http.Dispose()
+    if (-not $shop.HasExited) { taskkill /PID $shop.Id /T /F | Out-Null }   # hanya proses milik uji ini
+    Check "CureJson: larik dan List dari record terserialisasi" ($items -eq '[{"id":1,"name":"a"},{"id":2,"name":"b"}]' -and $list -eq '[{"id":3,"name":"c"}]') "$items $list"
+    $ok = (dotnet bin\Debug\net10.0\DemoShop.dll --smoke 2>&1 | ForEach-Object { "$_" }) -join "`n"
+    Check "smoke: aplikasi sehat = exit 0" ($LASTEXITCODE -eq 0 -and $ok -match "smoke: ok")
+    Set-Content Program.cs @"
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+var app = CureApp.Build(args, b => b.Services.AddHealthChecks().AddCheck("down", () => HealthCheckResult.Unhealthy()));
+await app.RunAsync();
+"@
+    $r = Cure build
+    $down = (dotnet bin\Debug\net10.0\DemoShop.dll --smoke 2>&1 | ForEach-Object { "$_" }) -join "`n"
+    Check "smoke: health gagal = exit 1 dengan pesan (kontrol negatif)" ($r.Code -eq 0 -and $LASTEXITCODE -eq 1 -and $down -match "smoke: failed - /health/live returned 503" -and $down -notmatch "smoke: ok") ($down -split "`n" | Select-String "smoke" | Select-Object -First 1)
     Pop-Location
 
     # --- gerbang tanpa-downgrade -----------------------------------------------------------

@@ -61,6 +61,7 @@ public static class CliApp
                 "diagnostics" => await SdkCommands.DiagnosticsAsync(rest, console, ct).ConfigureAwait(false),
                 "benchmark" => await SdkCommands.BenchmarkAsync(rest, console, ct).ConfigureAwait(false),
                 "autoimport" => AutoImportCommand.Run(rest, console),
+                "json" => JsonCommand.Run(rest, console),
                 _ => Unknown(command, console),
             };
         }
@@ -145,6 +146,7 @@ internal static class HelpText
           diagnostics                       Build with the strict profile and summarise the findings
           benchmark                         Run the benchmark project
           autoimport resolve --rsp <file>   Resolve automatic imports (called by the build)
+          json resolve --rsp <file>         Write the JSON context for the records (called by the build)
 
         Global options:
           --help, -h       Help (also per command: {C} publish --help)
@@ -173,6 +175,7 @@ internal static class HelpText
           diagnostics                       Bangun dengan profil strict dan ringkas temuan
           benchmark                         Jalankan proyek benchmark
           autoimport resolve --rsp <file>   Resolusi impor otomatis (dipanggil oleh build)
+          json resolve --rsp <file>         Tulis context JSON untuk record (dipanggil oleh build)
 
         Opsi global:
           --help, -h       Bantuan (juga per perintah: {C} publish --help)
@@ -265,6 +268,13 @@ internal static class HelpText
             Called by the Cure.AutoImport build target. Produces valid C# imports
             or stops with an LAI diagnostic when a name is ambiguous.
             """,
+        ["json"] = $"""
+            {C} json resolve --rsp <file>
+
+            Called by the Cure.App build target. Writes a System.Text.Json source-generation
+            context that registers every record in the project, so that an API needs no
+            hand-written JsonSerializerContext. Opt out with <CureJson>false</CureJson>.
+            """,
     };
 
     private static readonly Dictionary<string, string> CommandsId = new(StringComparer.Ordinal)
@@ -346,6 +356,13 @@ internal static class HelpText
 
             Dipanggil oleh target build Cure.AutoImport. Menghasilkan impor C# yang sah
             atau berhenti dengan diagnostik LAI bila ambigu.
+            """,
+        ["json"] = $"""
+            {C} json resolve --rsp <file>
+
+            Dipanggil oleh target build Cure.App. Menulis context source-generation
+            System.Text.Json yang mendaftarkan setiap record di proyek, sehingga API tidak
+            perlu JsonSerializerContext tulisan tangan. Matikan dengan <CureJson>false</CureJson>.
             """,
     };
 }

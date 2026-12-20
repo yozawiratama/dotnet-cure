@@ -52,6 +52,22 @@ Check "bahasa: CURE_LANG=id memberi pesan Indonesia" ($r.Out -match "eksperiment
             $ctx = Get-ChildItem obj -Recurse -Filter CureJsonContext.g.cs | Select-Object -First 1
             Check "CureJson: context ditulis ke obj dan memuat record proyek" ($ctx -and ((Get-Content $ctx.FullName -Raw) -match "typeof\(global::DemoApi\.Greeting\)") -and -not (Test-Path CureJsonContext.g.cs))
         }
+        if ($kind -eq "worker") {
+            $prog = Get-Content Program.cs -Raw
+            Check "templat worker: Program.cs ringkas, tanpa builder/smoke tulisan tangan" ((Get-Content Program.cs).Count -le 4 -and $prog -match "CureApp\.Build\(args" -and $prog -notmatch "--smoke|HostOptions|using ")
+            $ok = (dotnet bin\Debug\net10.0\DemoWorker.dll --smoke 2>&1 | ForEach-Object { "$_" }) -join "`n"
+            Check "worker smoke: sehat = exit 0" ($LASTEXITCODE -eq 0 -and $ok -match "smoke: ok")
+            $r = Cure build "-p:CureQualityProfile=strict" --no-incremental
+            Check "templat worker: lolos profil strict, tanpa CA2000 di Program.cs" ($r.Code -eq 0 -and $r.Out -notmatch "CA2000|warning CURE") ($r.Out -split "`n" | Select-String "warning CA|error" | Select-Object -First 1)
+            Copy-Item Program.cs Program.cs.bak
+            Set-Content Broken.cs "namespace DemoWorker;`npublic sealed class Broken : IHostedService { public Task StartAsync(CancellationToken cancellationToken) => throw new InvalidOperationException(`"boom`"); public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask; }"
+            Set-Content Program.cs "var app = CureApp.Build(args, builder => builder.Services.AddHostedService<Broken>());`nawait app.RunAsync();"
+            $r = Cure build
+            $bad = (dotnet bin\Debug\net10.0\DemoWorker.dll --smoke 2>&1 | ForEach-Object { "$_" }) -join "`n"
+            Check "worker smoke: layanan gagal start = exit bukan nol, tanpa 'smoke: ok' (kontrol negatif)" ($r.Code -eq 0 -and $LASTEXITCODE -ne 0 -and $bad -notmatch "smoke: ok") "exit $LASTEXITCODE"
+            Remove-Item Broken.cs; Move-Item Program.cs.bak Program.cs -Force
+            $r = Cure build
+        }
         Pop-Location
     }
     $r = Cure new api DemoApi;  Check "new: menolak menimpa folder yang ada" ($r.Code -ne 0)

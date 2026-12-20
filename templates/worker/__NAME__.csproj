@@ -17,6 +17,13 @@
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The project's own namespace is visible in every file, so Program.cs needs no using line. -->
+    <Using Include="__NS__" />
+  </ItemGroup>
+
   <Import Project="cure\Cure.AutoImport.targets" Condition="Exists('cure\Cure.AutoImport.targets')" />
+  <!-- CureApp.Build: the host defaults and the smoke mode. -->
+  <Import Project="cure\Cure.App.targets" Condition="Exists('cure\Cure.App.targets')" />
 
 </Project>

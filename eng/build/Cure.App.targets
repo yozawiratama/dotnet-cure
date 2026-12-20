@@ -1,20 +1,24 @@
 <Project>
   <!--
-    Cure.App: the pieces that keep Program.cs of an API short.
-      1. cure/CureApp.cs is compiled into web projects (CureApp.Build).
-      2. Before C# compilation, 'cure json resolve' writes the System.Text.Json context for every
+    Cure.App: the pieces that keep Program.cs short.
+      1. cure/CureApp.cs is compiled into web projects and cure/CureApp.Worker.cs into worker
+         projects (CureApp.Build).
+      2. In web projects, before C# compilation, 'cure json resolve' writes the System.Text.Json context for every
          record in the project into obj/. Opt out with <CureJson>false</CureJson>.
     When the 'cure' CLI is missing the build FAILS with a clear message; it never silently reuses an old result.
     Import this file after Cure.AutoImport.targets.
   -->
   <PropertyGroup>
     <CureCliCommand Condition="'$(CureCliCommand)' == ''">cure</CureCliCommand>
-    <CureApp Condition="'$(CureApp)' == '' and '$(UsingMicrosoftNETSdkWeb)' == 'true'">true</CureApp>
-    <CureJson Condition="'$(CureJson)' == ''">$(CureApp)</CureJson>
+    <CureApp Condition="'$(CureApp)' == '' and ('$(UsingMicrosoftNETSdkWeb)' == 'true' or '$(UsingMicrosoftNETSdkWorker)' == 'true')">true</CureApp>
+    <CureJson Condition="'$(CureJson)' == '' and '$(CureApp)' == 'true' and '$(UsingMicrosoftNETSdkWeb)' == 'true'">true</CureJson>
   </PropertyGroup>
 
-  <ItemGroup Condition="'$(CureApp)' == 'true'">
+  <ItemGroup Condition="'$(CureApp)' == 'true' and '$(UsingMicrosoftNETSdkWeb)' == 'true'">
     <Compile Include="$(MSBuildThisFileDirectory)CureApp.cs" Link="cure\CureApp.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(CureApp)' == 'true' and '$(UsingMicrosoftNETSdkWeb)' != 'true' and '$(UsingMicrosoftNETSdkWorker)' == 'true'">
+    <Compile Include="$(MSBuildThisFileDirectory)CureApp.Worker.cs" Link="cure\CureApp.Worker.cs" />
   </ItemGroup>
 
   <Target Name="CureJsonResolve"

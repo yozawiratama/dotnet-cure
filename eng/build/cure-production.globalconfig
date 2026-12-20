@@ -14,6 +14,8 @@ dotnet_diagnostic.CURE1002.severity = error
 # Credible risks
 dotnet_diagnostic.CURE1001.severity = warning
 dotnet_diagnostic.CURE1003.severity = warning
+dotnet_diagnostic.CURE1004.severity = error
+dotnet_diagnostic.CURE1005.severity = warning
 dotnet_diagnostic.CURE2001.severity = warning
 dotnet_diagnostic.CA2016.severity = warning
 dotnet_diagnostic.CA2000.severity = warning

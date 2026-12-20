@@ -1,7 +1,7 @@
 namespace __NS__;
 
 /// <summary>A background worker with an owner (the host), cancellation, and a clean shutdown.</summary>
-public sealed class TickWorker(ILogger<TickWorker> logger) : BackgroundService
+public sealed partial class TickWorker(ILogger<TickWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -10,7 +10,7 @@ public sealed class TickWorker(ILogger<TickWorker> logger) : BackgroundService
         {
             do
             {
-                logger.LogInformation("tick");
+                LogTick(logger);
             }
             while (await timer.WaitForNextTickAsync(stoppingToken));
         }
@@ -19,4 +19,8 @@ public sealed class TickWorker(ILogger<TickWorker> logger) : BackgroundService
             // Stopped because the host is shutting down: not a failure.
         }
     }
+
+    // Source-generated logging: no boxing and no message parsing at run time.
+    [LoggerMessage(Level = LogLevel.Information, Message = "tick")]
+    private static partial void LogTick(ILogger logger);
 }

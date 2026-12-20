@@ -59,25 +59,29 @@ internal static partial class CureApp
     /// <summary>
     /// The process exit code is the result: 0 only after <c>/health/live</c> answered with success.
     /// </summary>
-    private sealed class SmokeProbe(IServer server, IHostApplicationLifetime lifetime) : IHostedService
+    private sealed class SmokeProbe(IServer server, IHostApplicationLifetime lifetime) : IHostedLifecycleService
     {
-        public Task StartAsync(CancellationToken cancellationToken)
+        public Task StartingAsync(CancellationToken cancellationToken)
         {
             Environment.ExitCode = 1; // failed until proven otherwise
-            lifetime.ApplicationStarted.Register(() => _ = ProbeAsync());
             return Task.CompletedTask;
         }
 
+        public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task StoppingAsync(CancellationToken cancellationToken) => Task.CompletedTask;
         public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task StoppedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
-        private async Task ProbeAsync()
+        // The host awaits this after the server is listening: the probe has an owner and follows
+        // the host's cancellation, instead of running as a detached task.
+        public async Task StartedAsync(CancellationToken cancellationToken)
         {
             try
             {
                 var address = server.Features.Get<IServerAddressesFeature>()?.Addresses.FirstOrDefault()
                     ?? throw new InvalidOperationException("the server reported no listening address.");
                 using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
-                using var response = await http.GetAsync(address + LivePath).ConfigureAwait(false);
+                using var response = await http.GetAsync(address + LivePath, cancellationToken).ConfigureAwait(false);
                 if (response.IsSuccessStatusCode)
                 {
                     Environment.ExitCode = 0;

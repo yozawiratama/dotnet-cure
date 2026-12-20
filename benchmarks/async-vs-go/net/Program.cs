@@ -43,6 +43,14 @@ switch (w)
         await Task.WhenAll(tasks);
         break;
     }
+    case "cpu":  // CPU-bound burst: more threads than cores only adds switching
+    {
+        const int n = 8000;
+        var tasks = new Task[n];
+        for (int i = 0; i < n; i++) tasks[i] = Task.Run(() => { var t = Stopwatch.StartNew(); long x = 0; while (t.ElapsedTicks < Stopwatch.Frequency / 1000) x++; return x; });
+        await Task.WhenAll(tasks);
+        break;
+    }
     case "block-async":  // the correct version
     {
         const int n = 2000;

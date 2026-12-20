@@ -9,6 +9,15 @@
     <Nullable>enable</Nullable>
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <AnalysisLevel>latest</AnalysisLevel>
+    <!--
+      Thread pool. A task that blocks (Thread.Sleep, synchronous I/O) holds a pool thread, and the
+      pool adds threads slowly: 2000 blocked tasks took 10 s. With a floor of 256 threads the same
+      load takes 0.5 s and CPU-bound work is not slower (benchmarks/async-vs-go). Threads are only
+      created when they are needed. On Windows, NativeAOT uses the OS pool unless told otherwise,
+      and that pool ignores the floor.
+    -->
+    <UseWindowsThreadPool Condition="'$(UseWindowsThreadPool)' == ''">false</UseWindowsThreadPool>
+    <ThreadPoolMinThreads Condition="'$(ThreadPoolMinThreads)' == ''">256</ThreadPoolMinThreads>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(CureQualityProfile)' == 'production' or '$(CureQualityProfile)' == 'strict'">

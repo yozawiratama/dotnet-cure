@@ -42,20 +42,27 @@ internal static partial class CureApp
     /// <summary>
     /// The process exit code is the result: 0 only after every hosted service has started.
     /// </summary>
-    private sealed class SmokeProbe(IHostApplicationLifetime lifetime) : IHostedService
+    private sealed class SmokeProbe(IHostApplicationLifetime lifetime) : IHostedLifecycleService
     {
-        public Task StartAsync(CancellationToken cancellationToken)
+        public Task StartingAsync(CancellationToken cancellationToken)
         {
             Environment.ExitCode = 1; // failed until proven otherwise
-            lifetime.ApplicationStarted.Register(() =>
-            {
-                Environment.ExitCode = 0;
-                Console.Out.WriteLine("smoke: ok");
-                lifetime.StopApplication();
-            });
             return Task.CompletedTask;
         }
 
+        public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        // Called by the host only after every hosted service has started without throwing.
+        public Task StartedAsync(CancellationToken cancellationToken)
+        {
+            Environment.ExitCode = 0;
+            Console.Out.WriteLine("smoke: ok");
+            lifetime.StopApplication();
+            return Task.CompletedTask;
+        }
+
+        public Task StoppingAsync(CancellationToken cancellationToken) => Task.CompletedTask;
         public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task StoppedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 }

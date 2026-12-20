@@ -10,16 +10,23 @@ using Microsoft.CodeAnalysis.Operations;
 namespace Cure.Analyzers
 {
     /// <summary>
-    /// EXPERIMENTAL (spike). Two ownership rules checked at compile time:
+    /// EXPERIMENTAL. Ownership rules checked at compile time:
     /// CURE4001: a value passed to a [Consumes] parameter has moved and cannot be used afterwards.
     /// CURE4002: a task lambda must not mutate state it shares with the code that started it.
-    /// Both are position-based and local to one member: they do not follow calls or aliases.
-    /// Off by default. Turn on with: dotnet_diagnostic.CURE4001.severity = error (same for CURE4002).
+    /// CURE4003: a value cannot be used after Dispose() was called on it.
+    /// A move is followed through calls: a method that hands its parameter to a [Consumes]
+    /// parameter consumes it too, to any depth, as long as its source is in the same project.
+    /// Other names for the same value (var c = b;) and fields of 'this' are followed inside one member.
+    /// Not followed: a field moved in one member and used in another, values reached through
+    /// properties or collections, and methods whose source is in another assembly (use [Consumes] there).
+    /// Position-based: branches are understood for if/else and early exits, not in general.
+    /// Off by default. Turn on with: dotnet_diagnostic.CURE4001.severity = error (same for the others).
     /// </summary>
     public static class OwnershipIds
     {
         public const string UseAfterMove = "CURE4001";
         public const string SharedMutableCapture = "CURE4002";
+        public const string UseAfterDispose = "CURE4003";
     }
 
     [DiagnosticAnalyzer(LanguageNames.CSharp)]
@@ -39,6 +46,12 @@ namespace Cure.Analyzers
             "Ownership", DiagnosticSeverity.Warning, isEnabledByDefault: false,
             helpLinkUri: HelpBase + OwnershipIds.SharedMutableCapture);
 
+        private static readonly DiagnosticDescriptor UseAfterDispose = new DiagnosticDescriptor(
+            OwnershipIds.UseAfterDispose, "Value used after it was disposed",
+            "'{0}' was disposed by '{1}' and cannot be used afterwards; {2}",
+            "Ownership", DiagnosticSeverity.Warning, isEnabledByDefault: false,
+            helpLinkUri: HelpBase + OwnershipIds.UseAfterDispose);
+
         private static readonly ImmutableHashSet<string> UnsafeCollections = ImmutableHashSet.Create(
             "List", "Dictionary", "HashSet", "Queue", "Stack", "SortedDictionary", "SortedSet", "LinkedList");
 
@@ -47,13 +60,22 @@ namespace Cure.Analyzers
             "Push", "Pop", "TryAdd", "Sort", "Reverse", "AddFirst", "AddLast", "UnionWith", "ExceptWith");
 
         public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
-            ImmutableArray.Create(UseAfterMove, SharedMutableCapture);
+            ImmutableArray.Create(UseAfterMove, SharedMutableCapture, UseAfterDispose);
 
         public override void Initialize(AnalysisContext context)
         {
             context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
             context.EnableConcurrentExecution();
             context.RegisterOperationAction(AnalyzeInvocation, OperationKind.Invocation);
+            context.RegisterOperationAction(AnalyzeCreation, OperationKind.ObjectCreation);
+        }
+
+        private static void AnalyzeCreation(OperationAnalysisContext context)
+        {
+            var creation = (IObjectCreationOperation)context.Operation;
+            var model = creation.SemanticModel;
+            if (model is null || creation.Constructor is null) return;
+            CheckMoves(context, model, creation.Syntax, creation.Arguments, creation.Constructor.ContainingType.Name);
         }
 
         private static void AnalyzeInvocation(OperationAnalysisContext context)
@@ -62,19 +84,14 @@ namespace Cure.Analyzers
             var model = invocation.SemanticModel;
             if (model is null) return;
 
-            foreach (var argument in invocation.Arguments)
-            {
-                if (argument.Parameter is null || !HasAttribute(argument.Parameter, "ConsumesAttribute")) continue;
-                var value = argument.Value;
-                while (value is IConversionOperation conversion) value = conversion.Operand;
-                ISymbol? moved = value switch
-                {
-                    ILocalReferenceOperation local => local.Local,
-                    IParameterReferenceOperation parameter => parameter.Parameter,
-                    _ => null,
-                };
-                if (moved is not null) CheckUseAfterMove(context, model, invocation, moved);
-            }
+            CheckMoves(context, model, invocation.Syntax, invocation.Arguments, invocation.TargetMethod.Name);
+
+            // x.Dispose() and await x.DisposeAsync(): the value is gone afterwards.
+            var method = invocation.TargetMethod;
+            if ((method.Name == "Dispose" || method.Name == "DisposeAsync") && method.Parameters.Length == 0
+                && invocation.Instance is not null && Tracked(invocation.Instance) is { } disposed)
+                CheckUseAfter(context, model, invocation.Syntax, disposed, UseAfterDispose, method.Name,
+                    "create a new one, or dispose it later");
 
             if (IsTaskStart(invocation.TargetMethod))
                 foreach (var argument in invocation.Arguments)
@@ -87,41 +104,200 @@ namespace Cure.Analyzers
 
         // ---- CURE4001 -------------------------------------------------------------------------
 
-        private static void CheckUseAfterMove(OperationAnalysisContext context, SemanticModel model, IInvocationOperation invocation, ISymbol moved)
+        private static void CheckMoves(OperationAnalysisContext context, SemanticModel model, SyntaxNode call,
+            ImmutableArray<IArgumentOperation> arguments, string targetName)
         {
-            var move = invocation.Syntax;
+            foreach (var argument in arguments)
+            {
+                if (argument.Parameter is null) continue;
+                var chain = new List<string>();
+                if (!Consumes(argument.Parameter, context.Compilation, chain, depth: 0)) continue;
+                if (Tracked(argument.Value) is not { } moved) continue;
+                // The message puts quotes around {1}; the inner ones are written here.
+                string target = chain.Count == 0 ? targetName : targetName + "', which passes it on to '" + string.Join("', then to '", chain);
+                CheckUseAfter(context, model, call, moved, UseAfterMove, target, "assign a new value first, or move a copy");
+            }
+        }
+
+        /// <summary>The local, parameter, or field of 'this' that an expression names; null for anything else.</summary>
+        private static ISymbol? Tracked(IOperation value)
+        {
+            while (value is IConversionOperation conversion) value = conversion.Operand;
+            switch (value)
+            {
+                case ILocalReferenceOperation local: return local.Local;
+                case IParameterReferenceOperation parameter: return parameter.Parameter;
+                case IFieldReferenceOperation field when field.Instance is null || field.Instance is IInstanceReferenceOperation:
+                    return field.Field;
+                default: return null;
+            }
+        }
+
+        /// <summary>
+        /// True when passing a value to this parameter gives it away: it is marked [Consumes], or the
+        /// method's own source hands it to a parameter that consumes. 'chain' receives the methods on the way.
+        /// </summary>
+        private static bool Consumes(IParameterSymbol parameter, Compilation compilation, List<string> chain, int depth)
+        {
+            if (HasAttribute(parameter, "ConsumesAttribute")) return true;
+            if (depth >= 8) return false;
+            foreach (var reference in parameter.ContainingSymbol.DeclaringSyntaxReferences)
+            {
+                var declaration = reference.GetSyntax();
+                if (!compilation.ContainsSyntaxTree(declaration.SyntaxTree)) continue;
+                // The callee may live in another file, so its own model is needed to read its body.
+#pragma warning disable RS1030
+                var model = compilation.GetSemanticModel(declaration.SyntaxTree);
+#pragma warning restore RS1030
+                foreach (var node in declaration.DescendantNodes())
+                {
+                    ImmutableArray<IArgumentOperation> arguments;
+                    string name;
+                    switch (model.GetOperation(node))
+                    {
+                        case IInvocationOperation invocation when node is InvocationExpressionSyntax:
+                            arguments = invocation.Arguments; name = invocation.TargetMethod.Name; break;
+                        case IObjectCreationOperation creation when creation.Constructor is not null:
+                            arguments = creation.Arguments; name = creation.Constructor.ContainingType.Name; break;
+                        default: continue;
+                    }
+                    foreach (var argument in arguments)
+                    {
+                        if (argument.Parameter is null) continue;
+                        if (!SymbolEqualityComparer.Default.Equals(Tracked(argument.Value), parameter)) continue;
+                        // A method that forwards to itself proves nothing.
+                        if (SymbolEqualityComparer.Default.Equals(argument.Parameter, parameter)) continue;
+                        var inner = new List<string>();
+                        if (!Consumes(argument.Parameter, compilation, inner, depth + 1)) continue;
+                        chain.Add(name);
+                        chain.AddRange(inner);
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        private static void CheckUseAfter(OperationAnalysisContext context, SemanticModel model, SyntaxNode move,
+            ISymbol moved, DiagnosticDescriptor rule, string target, string advice)
+        {
             var body = EnclosingBody(move);
             if (body is null) return;
-            string target = invocation.TargetMethod.Name;
 
             // Moved inside a loop while declared outside it: the second iteration uses a moved value.
             var loop = move.Ancestors().TakeWhile(n => n != body).FirstOrDefault(IsLoop);
-            if (loop is not null && !DeclaredInside(moved, loop) && !AssignedIn(model, loop, moved, after: move.Span.End))
+            if (loop is not null && !DeclaredInside(moved, loop) && !AssignedIn(model, loop, moved, after: move.Span.End)
+                && !ExitsBefore(move, loop))
             {
-                context.ReportDiagnostic(Diagnostic.Create(UseAfterMove, move.GetLocation(), moved.Name, target,
-                    "the move is inside a loop, so the next iteration would use a moved value"));
+                context.ReportDiagnostic(Diagnostic.Create(rule, move.GetLocation(), moved.Name, target,
+                    "this happens inside a loop, so the next iteration would use it again"));
                 return;
             }
 
-            foreach (var use in References(model, body, moved).Where(id => id.SpanStart > move.Span.End))
+            // Every name that held the same value when it was given away.
+            var names = Aliases(model, body, moved, before: move.SpanStart);
+            var uses = names.SelectMany(n => References(model, body, n).Select(id => (id, symbol: n)))
+                .Where(u => u.id.SpanStart > move.Span.End).OrderBy(u => u.id.SpanStart);
+            var revived = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+            foreach (var (use, symbol) in uses)
             {
-                if (IsAssignmentTarget(use)) return; // a new value: ownership starts again
-                if (InOtherBranch(move, use)) continue;
-                context.ReportDiagnostic(Diagnostic.Create(UseAfterMove, use.GetLocation(), moved.Name, target,
-                    "assign a new value first, or move a copy"));
+                if (revived.Contains(symbol)) continue;
+                if (IsAssignmentTarget(use)) { revived.Add(symbol); continue; } // a new value: ownership starts again
+                if (InOtherBranch(move, use) || ExitsBefore(move, use)) continue;
+                string detail = SymbolEqualityComparer.Default.Equals(symbol, moved)
+                    ? advice
+                    : "it is another name for '" + moved.Name + "'; " + advice;
+                context.ReportDiagnostic(Diagnostic.Create(rule, use.GetLocation(), symbol.Name, target, detail));
                 return; // one report per move is enough
             }
+        }
+
+        /// <summary>
+        /// The symbol plus every local that was a plain copy of it before the given position
+        /// (var c = b; or c = b;), in either direction and through any number of copies.
+        /// </summary>
+        private static List<ISymbol> Aliases(SemanticModel model, SyntaxNode body, ISymbol symbol, int before)
+        {
+            var group = new List<ISymbol> { symbol };
+            var copies = new List<(ISymbol left, ISymbol right)>();
+            foreach (var node in body.DescendantNodes())
+            {
+                if (node.SpanStart >= before) continue;
+                ExpressionSyntax? leftSyntax = null, rightSyntax = null;
+                ISymbol? left = null;
+                if (node is VariableDeclaratorSyntax declarator && declarator.Initializer is not null)
+                {
+                    left = model.GetDeclaredSymbol(declarator);
+                    rightSyntax = declarator.Initializer.Value;
+                }
+                else if (node is AssignmentExpressionSyntax assignment && assignment.IsKind(SyntaxKind.SimpleAssignmentExpression))
+                {
+                    leftSyntax = assignment.Left;
+                    rightSyntax = assignment.Right;
+                }
+                if (leftSyntax is not null) left = Named(model, leftSyntax);
+                var right = rightSyntax is null ? null : Named(model, rightSyntax);
+                if (left is ILocalSymbol && right is not null) copies.Add((left, right));
+                else if (left is not null && right is ILocalSymbol) copies.Add((left, right));
+            }
+            bool grew = true;
+            while (grew)
+            {
+                grew = false;
+                foreach (var (left, right) in copies)
+                {
+                    bool hasLeft = group.Contains(left, SymbolEqualityComparer.Default);
+                    bool hasRight = group.Contains(right, SymbolEqualityComparer.Default);
+                    if (hasLeft == hasRight) continue;
+                    group.Add(hasLeft ? right : left);
+                    grew = true;
+                }
+            }
+            return group;
+        }
+
+        private static ISymbol? Named(SemanticModel model, ExpressionSyntax expression)
+        {
+            if (expression is MemberAccessExpressionSyntax access && access.Expression is ThisExpressionSyntax)
+                expression = access.Name;
+            if (!(expression is IdentifierNameSyntax)) return null;
+            var symbol = model.GetSymbolInfo(expression).Symbol;
+            return symbol is ILocalSymbol || symbol is IParameterSymbol || symbol is IFieldSymbol ? symbol : null;
         }
 
         private static IEnumerable<IdentifierNameSyntax> References(SemanticModel model, SyntaxNode scope, ISymbol symbol) =>
             scope.DescendantNodes().OfType<IdentifierNameSyntax>()
                 .Where(id => id.Identifier.ValueText == symbol.Name
+                    // other.field is a different object's field
+                    && !(symbol is IFieldSymbol && id.Parent is MemberAccessExpressionSyntax access && access.Name == id
+                         && !(access.Expression is ThisExpressionSyntax))
                     && SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(id).Symbol, symbol))
                 .OrderBy(id => id.SpanStart);
 
-        private static bool IsAssignmentTarget(IdentifierNameSyntax id) =>
-            id.Parent is AssignmentExpressionSyntax assignment
-            && assignment.IsKind(SyntaxKind.SimpleAssignmentExpression) && assignment.Left == id;
+        /// <summary>
+        /// True when the code right after the move leaves before it can reach the use:
+        /// a block around the move that does not contain the use and ends in return, throw, break or continue.
+        /// </summary>
+        private static bool ExitsBefore(SyntaxNode move, SyntaxNode use)
+        {
+            foreach (var block in move.Ancestors().OfType<BlockSyntax>())
+            {
+                if (block.Span.Contains(use.Span)) return false;
+                var last = block.Statements.LastOrDefault();
+                if (last is ReturnStatementSyntax || last is ThrowStatementSyntax
+                    || last is BreakStatementSyntax || last is ContinueStatementSyntax) return true;
+            }
+            return false;
+        }
+
+        private static bool IsAssignmentTarget(IdentifierNameSyntax id)
+        {
+            SyntaxNode node = id;
+            if (id.Parent is MemberAccessExpressionSyntax access && access.Name == id && access.Expression is ThisExpressionSyntax)
+                node = access;
+            return node.Parent is AssignmentExpressionSyntax assignment
+                && assignment.IsKind(SyntaxKind.SimpleAssignmentExpression) && assignment.Left == node;
+        }
 
         private static bool AssignedIn(SemanticModel model, SyntaxNode scope, ISymbol symbol, int after) =>
             References(model, scope, symbol).Any(id => id.SpanStart > after && IsAssignmentTarget(id));

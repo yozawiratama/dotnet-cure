@@ -4,3 +4,4 @@ root = true
 # Experimental ownership rules: off by default, turned on here as build errors.
 dotnet_diagnostic.CURE4001.severity = error
 dotnet_diagnostic.CURE4002.severity = error
+dotnet_diagnostic.CURE4003.severity = error

@@ -20,6 +20,7 @@ dotnet_diagnostic.CA2000.severity = warning
 
 # AOT compatibility
 dotnet_diagnostic.CURE3001.severity = warning
+dotnet_diagnostic.CURE3002.severity = error
 
 # Performance: a suggestion, not a build gate
 dotnet_analyzer_diagnostic.category-Performance.severity = suggestion

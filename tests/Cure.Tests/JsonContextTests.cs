@@ -22,12 +22,18 @@ public class JsonContextTests
     }
 
     [Fact]
-    public void Without_records_no_context_is_written()
+    public void Without_records_the_context_still_holds_the_built_in_types()
     {
+        // An endpoint that returns a number needs metadata too; without it the NativeAOT binary
+        // answers 500 on every endpoint.
         var result = Write("public class Plain { }");
 
         Assert.Empty(result.Types);
-        Assert.DoesNotContain("CureJsonContext", result.GeneratedSource);
+        Assert.Contains("JsonSerializable(typeof(int))", result.GeneratedSource);
+        Assert.Contains("JsonSerializable(typeof(string[]))", result.GeneratedSource);
+        Assert.Contains("Dictionary<string, string>", result.GeneratedSource);
+        Assert.Contains("partial class CureJsonContext", result.GeneratedSource);
+        Assert.DoesNotContain("Plain", result.GeneratedSource);
     }
 
     [Fact]

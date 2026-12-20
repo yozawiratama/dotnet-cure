@@ -37,6 +37,17 @@ public static class CliApp
 
         var command = args[0];
         var rest = args.Skip(1).ToList();
+
+        // cmd.exe does not treat ' as a quote, so '-p:X=y' arrives with the quotes still on it and
+        // MSBuild would take it for a project file name.
+        if (rest.TakeWhile(a => a != "--").FirstOrDefault(a => a.StartsWith("'-", StringComparison.Ordinal)) is { } quoted)
+        {
+            var bare = quoted.Trim('\'');
+            console.Error(
+                L.T($"The option {quoted} still has its single quotes: this shell (cmd.exe) does not remove them.", $"Opsi {quoted} masih membawa kutip tunggal: shell ini (cmd.exe) tidak membuangnya."),
+                L.T($"write it without quotes: {bare} (or with double quotes when the value has spaces).", $"tulis tanpa kutip: {bare} (atau dengan kutip ganda bila nilainya berspasi)."));
+            return ExitCodes.Usage;
+        }
         if (help)
         {
             if (HelpText.Commands.TryGetValue(command, out var text))

@@ -411,6 +411,18 @@ public class CliTests
     }
 
     [Fact]
+    public async Task Single_quotes_left_by_cmd_are_explained_before_the_sdk_runs()
+    {
+        var o = new StringWriter();
+        var e = new StringWriter();
+        int code = await CliApp.RunAsync(new[] { "build", "'-p:CureQualityProfile=strict'", "--no-incremental" }, new CureConsole(o, e));
+
+        Assert.Equal(ExitCodes.Usage, code);
+        Assert.Contains("cmd.exe", o.ToString() + e);
+        Assert.Contains("without quotes: -p:CureQualityProfile=strict", o.ToString() + e);
+    }
+
+    [Fact]
     public void Arguments_after_separator_are_passed_through_untouched()
     {
         var reader = ArgReader.Parse(new[] { "--project", "a.csproj", "--", "--verbose", "x" },

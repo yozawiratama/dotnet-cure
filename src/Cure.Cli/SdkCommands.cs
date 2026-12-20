@@ -193,7 +193,14 @@ public static partial class SdkCommands
                 L.T($"install the .NET SDK, then run '{ProductInfo.CommandName} doctor'.", $"pasang .NET SDK lalu jalankan '{ProductInfo.CommandName} doctor'."));
             return ExitCodes.Failure;
         }
-        if (result.ExitCode != 0) console.Error(failure, nextStep);
+        if (result.ExitCode != 0)
+        {
+            // MSB1001..MSB1066 are command-line errors: MSBuild stopped before compiling anything.
+            bool commandLine = result.Output.Any(l => l.Contains("MSBUILD : error MSB10", StringComparison.Ordinal));
+            console.Error(failure, commandLine
+                ? L.T("nothing was compiled: dotnet rejected the command line. Check the options and the project path.", "belum ada yang dikompilasi: dotnet menolak baris perintahnya. Periksa opsi dan jalur proyek.")
+                : nextStep);
+        }
         return result.ExitCode;
     }
 }

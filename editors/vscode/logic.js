@@ -29,6 +29,11 @@ function validProjectName(value) {
   return /^[A-Za-z][A-Za-z0-9_.]*$/.test(value || '');
 }
 
+function isInside(parent, child) {
+  const rel = path.relative(parent, child);
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+}
+
 function findManifests(projectDir) {
   const root = path.join(projectDir, 'artifacts');
   const found = [];
@@ -113,4 +118,4 @@ ${test?.detail ? `<p class="muted">${escapeHtml(test.detail)}</p>` : ''}
 </body></html>`;
 }
 
-module.exports = { explainExit, publishArgs, validProjectName, findManifests, readManifest, formatBytes, sizeByCategory, reportHtml, escapeHtml };
+module.exports = { isInside, explainExit, publishArgs, validProjectName, findManifests, readManifest, formatBytes, sizeByCategory, reportHtml, escapeHtml };

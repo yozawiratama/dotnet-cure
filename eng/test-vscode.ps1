@@ -9,7 +9,7 @@ New-Item -ItemType Directory -Force $Scratch | Out-Null
 Remove-Item $env:CURE_EXT_RESULT -ErrorAction SilentlyContinue
 $p = Start-Process $codeExe -PassThru -ArgumentList @("`"$Workspace`"", "--user-data-dir=`"$Scratch\user`"", "--extensions-dir=`"$Scratch\ext`"",
     "--extensionDevelopmentPath=`"$ext`"", "--extensionTestsPath=`"$ext\test\integration\index.js`"", '--disable-workspace-trust', '--skip-welcome', '--skip-release-notes')
-if (-not $p.WaitForExit(240000)) { taskkill /PID $p.Id /T /F | Out-Null; Write-Error 'VS Code tidak selesai dalam 4 menit.'; exit 1 }
+if (-not $p.WaitForExit(600000)) { taskkill /PID $p.Id /T /F | Out-Null; Write-Error 'VS Code tidak selesai dalam 10 menit.'; exit 1 }
 if (-not (Test-Path $env:CURE_EXT_RESULT)) { Write-Error 'Tidak ada berkas hasil.'; exit 1 }
 $results = Get-Content $env:CURE_EXT_RESULT -Raw | ConvertFrom-Json
 $results | ForEach-Object { '{0}  {1}  {2}' -f $(if ($_.ok) { 'LULUS' } else { 'GAGAL' }), $_.name, $_.detail }

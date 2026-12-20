@@ -71,3 +71,10 @@ test('findManifests dan reportHtml: manifest nyata, teks di-escape', () => {
     assert.deepStrictEqual(logic.sizeByCategory(manifest), [['MainExecutable', 2000], ['Symbols', 1000]]);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+test('isInside: di dalam, sama, di samping, dan awalan nama yang mirip', () => {
+  const root = path.join(os.tmpdir(), 'kerja');
+  assert.ok(logic.isInside(root, path.join(root, 'Halo')));
+  assert.ok(logic.isInside(root, root));
+  assert.ok(!logic.isInside(path.join(root, 'Halo'), path.join(root, 'Baru')));
+  assert.ok(!logic.isInside(path.join(root, 'Halo'), path.join(root, 'HaloDua')));
+});

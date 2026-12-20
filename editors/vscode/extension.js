@@ -110,6 +110,7 @@ async function publish() {
   } else {
     vscode.window.showErrorMessage(message);
   }
+  return code;
 }
 
 async function smoke() {
@@ -134,6 +135,8 @@ async function newProject() {
     prompt: 'Nama proyek', validateInput: v => logic.validProjectName(v) ? undefined : 'Huruf, angka, titik, garis bawah; diawali huruf.' });
   if (!name) return;
   let parent = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  // Workspace yang dibuka adalah sebuah proyek: buat di sampingnya, jangan bersarang di dalamnya.
+  if (parent && fs.readdirSync(parent).some(n => n.endsWith('.csproj'))) parent = path.dirname(parent);
   if (!parent) {
     const chosen = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, openLabel: 'Buat di sini' });
     if (!chosen) return;
@@ -147,13 +150,16 @@ async function newProject() {
   const code = await runCure(`new ${name}`, args, parent, { noMatcher: true });
   if (code !== 0) { vscode.window.showErrorMessage(logic.explainExit('new', code)); return; }
   const dir = path.join(parent, name);
-  if (vscode.workspace.workspaceFolders) {
+  const inside = (vscode.workspace.workspaceFolders ?? []).some(f => logic.isInside(f.uri.fsPath, dir));
+  if (inside) {
     currentProject = dir; refreshStatus();
     const program = path.join(dir, 'Program.cs');
     if (fs.existsSync(program)) vscode.window.showTextDocument(vscode.Uri.file(program));
   } else {
-    vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(dir));
+    const pick = await vscode.window.showInformationMessage(`Proyek '${name}' dibuat di ${dir}.`, 'Buka folder', 'Buka di jendela baru');
+    if (pick) vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(dir), { forceNewWindow: pick === 'Buka di jendela baru' });
   }
+  return dir;
 }
 
 function showReport(uri) {

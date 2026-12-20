@@ -17,7 +17,8 @@ public static class PublishCommand
         if (reader is null) return null;
         if (reader.Positionals.Count > 0)
         {
-            console.Error($"Argumen tak terduga: {reader.Positionals[0]}", "opsi ditulis dengan awalan --; lihat 'cure publish --help'.");
+            console.Error(L.T($"Unexpected argument: {reader.Positionals[0]}", $"Argumen tak terduga: {reader.Positionals[0]}"),
+                L.T("options start with --; see 'cure publish --help'.", "opsi ditulis dengan awalan --; lihat 'cure publish --help'."));
             return null;
         }
 
@@ -25,13 +26,13 @@ public static class PublishCommand
         if (rid is null)
         {
             // PUB-001: target tidak pernah ditebak dari host build.
-            console.Error("--target wajib diisi; target deployment tidak disimpulkan dari mesin build.",
-                $"contoh: {ProductInfo.CommandName} publish --target linux-x64 (host ini: {HostInfo.Current.Rid}).");
+            console.Error(L.T("--target is required; the deployment target is never inferred from the build machine.", "--target wajib diisi; target deployment tidak disimpulkan dari mesin build."),
+                L.T($"example: {ProductInfo.CommandName} publish --target linux-x64 (this host: {HostInfo.Current.Rid}).", $"contoh: {ProductInfo.CommandName} publish --target linux-x64 (host ini: {HostInfo.Current.Rid})."));
             return null;
         }
         if (!TargetInfo.TryParse(rid, out var target, out var targetError))
         {
-            console.Error(targetError!, "lihat daftar RID di 'cure publish --help'.");
+            console.Error(targetError!, L.T("see the RID list in 'cure publish --help'.", "lihat daftar RID di 'cure publish --help'."));
             return null;
         }
 
@@ -57,22 +58,22 @@ public static class PublishCommand
 
         if (reader.Value("mode") is { } modeText && !Names.TryParseMode(modeText, out mode))
         {
-            console.Error($"--mode '{modeText}' tidak dikenal.", "pilih: native, self-contained, framework-dependent.");
+            console.Error(L.T($"Unknown --mode '{modeText}'.", $"--mode '{modeText}' tidak dikenal."), L.T("choose: native, self-contained, framework-dependent.", "pilih: native, self-contained, framework-dependent."));
             return null;
         }
         if (reader.Value("quality") is { } qualityText && !Enum.TryParse(qualityText, ignoreCase: true, out quality))
         {
-            console.Error($"--quality '{qualityText}' tidak dikenal.", "pilih: dev, production, strict.");
+            console.Error(L.T($"Unknown --quality '{qualityText}'.", $"--quality '{qualityText}' tidak dikenal."), L.T("choose: dev, production, strict.", "pilih: dev, production, strict."));
             return null;
         }
         if (reader.Value("opt") is { } optText && !Enum.TryParse(optText, ignoreCase: true, out opt))
         {
-            console.Error($"--opt '{optText}' tidak dikenal.", "pilih: size, balanced, speed.");
+            console.Error(L.T($"Unknown --opt '{optText}'.", $"--opt '{optText}' tidak dikenal."), L.T("choose: size, balanced, speed.", "pilih: size, balanced, speed."));
             return null;
         }
         if (reader.Value("package") is { } packageText && !Names.TryParsePackage(packageText, out package))
         {
-            console.Error($"--package '{packageText}' tidak dikenal.", "pilih: dir, single-file, container.");
+            console.Error(L.T($"Unknown --package '{packageText}'.", $"--package '{packageText}' tidak dikenal."), L.T("choose: dir, single-file, container.", "pilih: dir, single-file, container."));
             return null;
         }
 
@@ -82,7 +83,8 @@ public static class PublishCommand
             if (!Names.TryParseMode(fallbackText, out var fb) || fb != DeploymentMode.SelfContained)
             {
                 // DEP-009: framework-dependent tidak pernah menjadi fallback otomatis.
-                console.Error($"--allow-fallback '{fallbackText}' tidak diizinkan.", "satu-satunya fallback yang sah adalah 'self-contained'.");
+                console.Error(L.T($"--allow-fallback '{fallbackText}' is not allowed.", $"--allow-fallback '{fallbackText}' tidak diizinkan."),
+                    L.T("the only valid fallback is 'self-contained'.", "satu-satunya fallback yang sah adalah 'self-contained'."));
                 return null;
             }
             fallback = fb;
@@ -128,13 +130,14 @@ public static class PublishCommand
         var dir = reader.Value("publish-dir");
         if (dir is null || !Directory.Exists(dir))
         {
-            console.Error("--publish-dir wajib diisi dan harus menunjuk folder hasil publish.", "contoh: cure smoke --publish-dir artifacts/publish/linux-x64/native-aot");
+            console.Error(L.T("--publish-dir is required and must point at a publish output folder.", "--publish-dir wajib diisi dan harus menunjuk folder hasil publish."),
+                L.T("example: cure smoke --publish-dir artifacts/publish/linux-x64/native-aot", "contoh: cure smoke --publish-dir artifacts/publish/linux-x64/native-aot"));
             return ExitCodes.Usage;
         }
         int seconds = 30;
         if (reader.Value("timeout") is { } t && (!int.TryParse(t, out seconds) || seconds <= 0))
         {
-            console.Error($"--timeout '{t}' bukan bilangan detik yang sah.");
+            console.Error(L.T($"--timeout '{t}' is not a valid number of seconds.", $"--timeout '{t}' bukan bilangan detik yang sah."));
             return ExitCodes.Usage;
         }
         return await new CleanTargetSmoke(console).RunAsync(Path.GetFullPath(dir), TimeSpan.FromSeconds(seconds), reader.Passthrough, ct).ConfigureAwait(false);

@@ -50,7 +50,7 @@ public sealed class TaskScopeException : Exception
 public sealed class TaskScopeAbandonedException : Exception
 {
     internal TaskScopeAbandonedException(int abandoned, TimeSpan grace)
-        : base($"{abandoned} operasi mengabaikan pembatalan selama {grace.TotalMilliseconds:0} ms dan dilepas dari scope. Operasi itu masih berjalan tanpa pemilik.")
+        : base($"{abandoned} operation(s) ignored cancellation for {grace.TotalMilliseconds:0} ms and were released from the scope. They are still running without an owner.")
     {
         AbandonedCount = abandoned;
     }
@@ -81,7 +81,7 @@ public sealed class TaskScope
 
     private TaskScope(TaskScopeOptions options, CancellationToken parentToken)
     {
-        if (options.MaxConcurrency is <= 0) throw new ArgumentOutOfRangeException(nameof(options), "MaxConcurrency harus positif.");
+        if (options.MaxConcurrency is <= 0) throw new ArgumentOutOfRangeException(nameof(options), "MaxConcurrency must be positive.");
         _options = options;
         _cts = CancellationTokenSource.CreateLinkedTokenSource(parentToken);
         if (options.MaxConcurrency is int max) _limiter = new SemaphoreSlim(max, max);
@@ -144,7 +144,7 @@ public sealed class TaskScope
         Task<T> child;
         lock (_gate)
         {
-            if (_closed) throw new InvalidOperationException("Scope sudah ditutup; operasi baru tidak bisa dimulai di luar umur scope.");
+            if (_closed) throw new InvalidOperationException("The scope is closed; new operations cannot start outside the scope's lifetime.");
             child = RunChildAsync(work);
             _children.Add(child);
         }

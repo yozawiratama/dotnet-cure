@@ -41,8 +41,24 @@ test('publishArgs: fallback hanya dari native dan hanya bila diminta', () => {
 
 test('explainExit mengenal kode keluar cure', () => {
   assert.match(logic.explainExit('publish', 3), /NativeAOT/);
-  assert.match(logic.explainExit('publish', 4), /lintas OS/);
-  assert.match(logic.explainExit('publish', 99), /tidak dikenal/);
+  assert.match(logic.explainExit('publish', 4), /cross operating systems/);
+  assert.match(logic.explainExit('publish', 99), /unknown code/);
+});
+
+test('bahasa: Inggris default, Indonesia bila diminta atau VS Code berbahasa Indonesia', () => {
+  assert.strictEqual(logic.resolveLanguage('auto', 'en'), 'en');
+  assert.strictEqual(logic.resolveLanguage('auto', 'id'), 'id');
+  assert.strictEqual(logic.resolveLanguage(undefined, 'ja'), 'en');
+  assert.strictEqual(logic.resolveLanguage('id', 'en'), 'id');
+  assert.strictEqual(logic.resolveLanguage('en', 'id'), 'en');
+  assert.strictEqual(logic.language(), 'en');
+  assert.match(logic.explainExit('publish', 6), /build failed \(code 6\)/);
+  logic.setLanguage('id');
+  try {
+    assert.match(logic.explainExit('publish', 6), /build gagal \(kode 6\)/);
+    assert.match(logic.reportHtml({ artifacts: [] }), /Kontrak deploy/);
+  } finally { logic.setLanguage('en'); }
+  assert.match(logic.reportHtml({ artifacts: [] }), /Deployment contract/);
 });
 
 test('validProjectName menolak nama yang berbahaya untuk baris perintah', () => {

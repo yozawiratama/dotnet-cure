@@ -1,8 +1,8 @@
 <Project>
   <!--
-    Cure.AutoImport: resolusi impor sebelum kompilasi C#. Opt-in lewat <CureAutoImport>true</CureAutoImport>.
-    Hasilnya berkas C# biasa di obj/, sehingga 'dotnet build' memakai aturan yang sama dengan 'cure build'.
-    Bila CLI 'cure' tidak ada, build GAGAL dengan pesan jelas; tidak pernah memakai hasil lama diam-diam.
+    Cure.AutoImport: resolves imports before C# compilation. Opt-in through <CureAutoImport>true</CureAutoImport>.
+    The result is a plain C# file in obj/, so 'dotnet build' follows the same rules as 'cure build'.
+    When the 'cure' CLI is missing the build FAILS with a clear message; it never silently reuses an old result.
   -->
   <PropertyGroup>
     <CureConfigFile Condition="'$(CureConfigFile)' == ''">$(MSBuildProjectDirectory)\cure.json</CureConfigFile>
@@ -14,7 +14,7 @@
           BeforeTargets="CoreCompile"
           DependsOnTargets="ResolveReferences;GenerateGlobalUsings"
           Condition="'$(CureAutoImport)' == 'true' and '$(DesignTimeBuild)' != 'true'">
-    <!-- Dihitung di dalam target: saat berkas ini diimpor, IntermediateOutputPath belum terisi. -->
+    <!-- Computed inside the target: IntermediateOutputPath is not set yet when this file is imported. -->
     <PropertyGroup>
       <CureAutoImportOutput>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)CureAutoImports.g.cs</CureAutoImportOutput>
       <CureAutoImportOutput Condition="$([System.IO.Path]::IsPathRooted('$(IntermediateOutputPath)'))">$(IntermediateOutputPath)CureAutoImports.g.cs</CureAutoImportOutput>
@@ -36,7 +36,7 @@
     </Exec>
     <Error Condition="'$(_CureAutoImportExit)' == '9009' or '$(_CureAutoImportExit)' == '127'"
            Code="LAI9001"
-           Text="Proyek ini memakai Cure.AutoImport tetapi CLI '$(CureCliCommand)' tidak ditemukan. Pasang CLI cure atau setel properti CureCliCommand, lalu jalankan 'cure build'. Build dihentikan agar tidak mengompilasi hasil impor yang basi." />
+           Text="This project uses Cure.AutoImport but the CLI '$(CureCliCommand)' was not found. Install the cure CLI or set the CureCliCommand property, then run 'cure build'. The build stops so that stale generated imports are never compiled." />
     <Error Condition="'$(_CureAutoImportExit)' != '0'" Code="LAI9002"
            Text="Cure.AutoImport gagal (kode $(_CureAutoImportExit)). Lihat diagnostik LAI di atas." />
     <ItemGroup Condition="Exists('$(CureAutoImportOutput)')">
@@ -44,7 +44,7 @@
     </ItemGroup>
   </Target>
 
-  <!-- Build design-time (IDE): pakai hasil terakhir bila ada, tanpa menjalankan resolver. -->
+  <!-- Design-time build (IDE): use the last result when there is one, without running the resolver. -->
   <Target Name="CureAutoImportDesignTime"
           BeforeTargets="CoreCompile"
           Condition="'$(CureAutoImport)' == 'true' and '$(DesignTimeBuild)' == 'true'">

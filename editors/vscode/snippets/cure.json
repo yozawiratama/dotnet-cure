@@ -1,7 +1,7 @@
 {
   "Cure TaskScope": {
     "prefix": "cure-taskscope",
-    "description": "Konkurensi terstruktur: semua anak selesai atau dibatalkan sebelum scope keluar (butuh paket Cure.Async)",
+    "description": "Structured concurrency: every child finishes or is cancelled before the scope exits (needs the Cure.Async package)",
     "body": [
       "var ${1:hasil} = await TaskScope.Run(async scope =>",
       "{",
@@ -14,7 +14,7 @@
   },
   "Cure TaskScope dengan batas": {
     "prefix": "cure-taskscope-opsi",
-    "description": "TaskScope dengan batas konkurensi dan tenggang pembatalan",
+    "description": "TaskScope with a concurrency limit and a cancellation grace period",
     "body": [
       "await TaskScope.Run(async scope =>",
       "{",
@@ -27,7 +27,7 @@
   },
   "Cure kanal berbatas": {
     "prefix": "cure-channel",
-    "description": "Kanal berbatas dengan backpressure (butuh paket Cure.Async)",
+    "description": "Bounded channel with backpressure (needs the Cure.Async package)",
     "body": [
       "var ${1:kanal} = CureChannel.CreateBounded<${2:int}>(capacity: ${3:100});",
       "$0"
@@ -35,7 +35,7 @@
   },
   "Cure MemoryBuffer": {
     "prefix": "cure-buffer",
-    "description": "Sewa buffer dari pool; using mengembalikannya (butuh paket Cure.Memory)",
+    "description": "Rent a buffer from the pool; using returns it (needs the Cure.Memory package)",
     "body": [
       "using var ${1:buffer} = MemoryBuffer.Rent(${2:4096});",
       "Span<byte> ${3:span} = ${1:buffer}.Span;",
@@ -44,11 +44,11 @@
   },
   "Cure mode asap": {
     "prefix": "cure-smoke",
-    "description": "Cabang --smoke yang dipanggil `cure smoke`: nyalakan, buktikan siap, keluar 0",
+    "description": "The --smoke branch that `cure smoke` calls: start, prove readiness, exit 0",
     "body": [
       "if (args.Contains(\"--smoke\"))",
       "{",
-      "    ${1:// nyalakan, panggil diri sendiri, berhenti}",
+      "    ${1:// start, call itself, stop}",
       "    Console.WriteLine(\"smoke: ok\");",
       "    return 0;",
       "}",

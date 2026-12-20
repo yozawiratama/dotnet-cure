@@ -1,0 +1,22 @@
+{
+  "displayName": ".NET Cure (experimental)",
+  "description": "cure commands, diagnostics in the Problems panel, a target picker, and a publish report for .NET Cure projects.",
+  "cmd.new": "New project…",
+  "cmd.build": "Build",
+  "cmd.test": "Test",
+  "cmd.dev": "Dev (run the application)",
+  "cmd.diagnostics": "Diagnostics (strict profile)",
+  "cmd.publish": "Publish",
+  "cmd.smoke": "Smoke (test the publish output)",
+  "cmd.doctor": "Doctor",
+  "cmd.selectTarget": "Select target (RID)…",
+  "cmd.selectMode": "Select deployment mode…",
+  "cmd.selectProject": "Select project…",
+  "cmd.showReport": "Show publish report",
+  "cfg.path": "Command or full path of the cure executable.",
+  "cfg.target": "Target RID for publish, for example win-x64 or linux-x64. Empty = asked at publish time.",
+  "cfg.mode": "Deployment mode for publish.",
+  "cfg.allowFallback": "Add --allow-fallback self-contained when publishing. Off by default: the mode never drops silently.",
+  "cfg.language": "Language of the extension's messages and of the cure CLI it runs. \"auto\" follows the VS Code display language (Indonesian when VS Code is Indonesian, English otherwise).",
+  "task.command": "The cure subcommand."
+}

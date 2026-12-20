@@ -1,3 +1,5 @@
+using Cure.Core;
+
 namespace Cure.Cli;
 
 /// <summary>Pengurai argumen kecil tanpa dependensi. Opsi tak dikenal adalah kesalahan pakai.</summary>
@@ -51,7 +53,7 @@ public sealed class ArgReader
                 {
                     if (i + 1 >= args.Count)
                     {
-                        error = $"Opsi --{name} membutuhkan nilai.";
+                        error = L.T($"Option --{name} needs a value.", $"Opsi --{name} membutuhkan nilai.");
                         return null;
                     }
                     inline = args[++i];
@@ -62,7 +64,7 @@ public sealed class ArgReader
             {
                 if (inline is not null)
                 {
-                    error = $"Opsi --{name} tidak menerima nilai.";
+                    error = L.T($"Option --{name} does not take a value.", $"Opsi --{name} tidak menerima nilai.");
                     return null;
                 }
                 reader.Flags.Add(name);
@@ -73,7 +75,7 @@ public sealed class ArgReader
             }
             else
             {
-                error = $"Opsi tidak dikenal: --{name}.";
+                error = L.T($"Unknown option: --{name}.", $"Opsi tidak dikenal: --{name}.");
                 return null;
             }
         }

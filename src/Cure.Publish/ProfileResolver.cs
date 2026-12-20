@@ -1,3 +1,5 @@
+using Cure.Core;
+
 namespace Cure.Publish;
 
 public sealed record ProfileSelection(
@@ -37,11 +39,11 @@ public static class ProfileResolver
         };
         if (selection is null)
         {
-            error = $"Profil '{profile}' tidak dikenal. Pilihan: {string.Join(", ", KnownProfiles)}.";
+            error = L.T($"Unknown profile '{profile}'. Choices: {string.Join(", ", KnownProfiles)}.", $"Profil '{profile}' tidak dikenal. Pilihan: {string.Join(", ", KnownProfiles)}.");
             return false;
         }
         if (profile.Equals("container", StringComparison.OrdinalIgnoreCase))
-            notes.Add("'container' adalah bentuk kemasan, bukan mode runtime; gunakan --package container. Mode deployment tetap mengikuti --mode atau default.");
+            notes.Add(L.T("'container' is a package shape, not a runtime mode; use --package container. The deployment mode still follows --mode or the default.", "'container' adalah bentuk kemasan, bukan mode runtime; gunakan --package container. Mode deployment tetap mengikuti --mode atau default."));
         return true;
     }
 }

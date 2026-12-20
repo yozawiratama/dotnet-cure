@@ -1,9 +1,9 @@
 if (args.Contains("--smoke"))
 {
-    // Mode asap untuk `cure smoke`: bukti bahwa executable hidup di mesin target.
+    // Smoke mode for `cure smoke`: proof that the executable runs on the target machine.
     Console.WriteLine("smoke: ok");
     return 0;
 }
 
-Console.WriteLine($"__NAME__ (profil {Cure.Generated.CureBuildInfo.QualityProfile}) siap.");
+Console.WriteLine($"__NAME__ ({Cure.Generated.CureBuildInfo.QualityProfile} profile) ready.");
 return 0;

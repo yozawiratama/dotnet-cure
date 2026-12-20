@@ -1,6 +1,6 @@
 namespace __NS__;
 
-/// <summary>Pekerja latar dengan pemilik (host), pembatalan, dan penghentian rapi.</summary>
+/// <summary>A background worker with an owner (the host), cancellation, and a clean shutdown.</summary>
 public sealed class TickWorker(ILogger<TickWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -16,7 +16,7 @@ public sealed class TickWorker(ILogger<TickWorker> logger) : BackgroundService
         }
         catch (OperationCanceledException)
         {
-            // Berhenti karena host dimatikan: bukan kegagalan.
+            // Stopped because the host is shutting down: not a failure.
         }
     }
 }

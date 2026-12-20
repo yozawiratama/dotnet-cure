@@ -1,25 +1,25 @@
 is_global = true
 global_level = -1
 
-# Profil production.
-# Error   : cacat kebenaran berkepercayaan tinggi.
-# Warning : risiko kredibel dan ketidakcocokan AOT/trimming.
-# Suggestion: optimasi yang bergantung beban kerja.
+# Production profile.
+# Error   : high-confidence correctness defects.
+# Warning : credible risks and AOT/trimming incompatibilities.
+# Suggestion: optimisations that depend on the workload.
 
-# Kebenaran berkepercayaan tinggi
+# High-confidence correctness
 dotnet_diagnostic.CS4014.severity = error
 dotnet_diagnostic.CA2012.severity = error
 dotnet_diagnostic.CURE1002.severity = error
 
-# Risiko kredibel
+# Credible risks
 dotnet_diagnostic.CURE1001.severity = warning
 dotnet_diagnostic.CURE1003.severity = warning
 dotnet_diagnostic.CURE2001.severity = warning
 dotnet_diagnostic.CA2016.severity = warning
 dotnet_diagnostic.CA2000.severity = warning
 
-# Kompatibilitas AOT
+# AOT compatibility
 dotnet_diagnostic.CURE3001.severity = warning
 
-# Performa: saran, bukan gerbang build
+# Performance: a suggestion, not a build gate
 dotnet_analyzer_diagnostic.category-Performance.severity = suggestion

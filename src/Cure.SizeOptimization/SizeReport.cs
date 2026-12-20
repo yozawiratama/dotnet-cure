@@ -84,7 +84,7 @@ public static class SizeReport
     {
         var s = input.Summary;
         var sb = new StringBuilder();
-        sb.AppendLine("CURE PUBLISH ANALYSIS (semua ukuran: terukur dari direktori publish)");
+        sb.AppendLine(L.T("CURE PUBLISH ANALYSIS (all sizes: measured from the publish directory)", "CURE PUBLISH ANALYSIS (semua ukuran: terukur dari direktori publish)"));
         sb.AppendLine();
         sb.AppendLine($"Application: {input.Application}");
         sb.AppendLine($"Target:      {input.Target}");
@@ -98,7 +98,7 @@ public static class SizeReport
         sb.AppendLine($"Symbols/debug files:   {FormatBytes(s.Symbols)}");
         sb.AppendLine($"Other files:           {FormatBytes(s.Other)}");
         sb.AppendLine("-----------------------------------------------");
-        sb.AppendLine($"Total publish output:  {FormatBytes(s.Total)}  [{s.FileCount} berkas]");
+        sb.AppendLine($"Total publish output:  {FormatBytes(s.Total)}  [{s.FileCount} {L.T("files", "berkas")}]");
         if (input.ContainerImageBytes is long image)
             sb.AppendLine($"Container image:       {FormatBytes(image)}");
         sb.AppendLine();
@@ -114,21 +114,21 @@ public static class SizeReport
             if (!string.Equals(b.DeploymentMode, input.Mode, StringComparison.Ordinal)
                 || !string.Equals(b.RuntimeIdentifier, input.Target, StringComparison.Ordinal))
             {
-                sb.AppendLine($"Baseline ({b.RuntimeIdentifier}, {b.DeploymentMode}) TIDAK setara dengan build ini; selisih tidak dihitung (SIZE-008).");
+                sb.AppendLine(L.T($"Baseline ({b.RuntimeIdentifier}, {b.DeploymentMode}) is NOT comparable with this build; no difference is computed (SIZE-008).", $"Baseline ({b.RuntimeIdentifier}, {b.DeploymentMode}) TIDAK setara dengan build ini; selisih tidak dihitung (SIZE-008)."));
             }
             else
             {
                 long delta = s.Total - b.TotalBytes;
                 string pct = b.TotalBytes == 0 ? "n/a"
                     : (delta * 100d / b.TotalBytes).ToString("+0.00;-0.00;0.00", CultureInfo.InvariantCulture) + "%";
-                sb.AppendLine($"Baseline total:        {FormatBytes(b.TotalBytes)} (direkam {b.RecordedAtUtc})");
-                sb.AppendLine($"Perubahan (terukur):   {(delta >= 0 ? "+" : "-")}{FormatBytes(Math.Abs(delta))}  {pct}");
+                sb.AppendLine($"Baseline total:        {FormatBytes(b.TotalBytes)} ({L.T("recorded", "direkam")} {b.RecordedAtUtc})");
+                sb.AppendLine($"{L.T("Change (measured):    ", "Perubahan (terukur):   ")}{(delta >= 0 ? "+" : "-")}{FormatBytes(Math.Abs(delta))}  {pct}");
             }
         }
 
         sb.AppendLine();
         sb.AppendLine("Warnings:");
-        if (input.Warnings.Count == 0) sb.AppendLine("- (tidak ada)");
+        if (input.Warnings.Count == 0) sb.AppendLine(L.T("- (none)", "- (tidak ada)"));
         foreach (var w in input.Warnings) sb.AppendLine("- " + w);
         return sb.ToString();
     }

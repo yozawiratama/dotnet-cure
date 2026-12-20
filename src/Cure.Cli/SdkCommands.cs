@@ -24,8 +24,8 @@ public static partial class SdkCommands
             sdkArgs.AddRange(reader.Positionals);
             sdkArgs.AddRange(appArgs);
         }
-        return await RunSdkAsync(sdkArgs, console, ct, "Aplikasi berhenti dengan kode bukan nol.",
-            "baca pesan error di atas; bila build gagal, jalankan 'cure build' untuk rinciannya.").ConfigureAwait(false);
+        return await RunSdkAsync(sdkArgs, console, ct, L.T("The application exited with a non-zero code.", "Aplikasi berhenti dengan kode bukan nol."),
+            L.T("read the error above; if the build failed, run 'cure build' for the details.", "baca pesan error di atas; bila build gagal, jalankan 'cure build' untuk rinciannya.")).ConfigureAwait(false);
     }
 
     public static async Task<int> BuildAsync(IReadOnlyList<string> args, CureConsole console, CancellationToken ct)
@@ -37,7 +37,7 @@ public static partial class SdkCommands
         else if (reader.Positionals.Count == 0 && DefaultSolution() is { } solution) sdkArgs.Add(solution);
         sdkArgs.AddRange(reader.Positionals);
         sdkArgs.AddRange(reader.Passthrough);
-        return await RunSdkAsync(sdkArgs, console, ct, "Build gagal.", "perbaiki error kompilasi yang ditampilkan di atas.").ConfigureAwait(false);
+        return await RunSdkAsync(sdkArgs, console, ct, L.T("Build failed.", "Build gagal."), L.T("fix the compile errors shown above.", "perbaiki error kompilasi yang ditampilkan di atas.")).ConfigureAwait(false);
     }
 
     public static async Task<int> TestAsync(IReadOnlyList<string> args, CureConsole console, CancellationToken ct)
@@ -49,8 +49,8 @@ public static partial class SdkCommands
         else if (reader.Positionals.Count == 0 && DefaultSolution() is { } solution) sdkArgs.Add(solution);
         sdkArgs.AddRange(reader.Positionals);
         sdkArgs.AddRange(reader.Passthrough);
-        return await RunSdkAsync(sdkArgs, console, ct, "Ada tes yang gagal atau proyek tes tidak terbangun.",
-            "lihat nama tes yang gagal di atas; jalankan ulang satu tes dengan --filter.").ConfigureAwait(false);
+        return await RunSdkAsync(sdkArgs, console, ct, L.T("A test failed or the test project did not build.", "Ada tes yang gagal atau proyek tes tidak terbangun."),
+            L.T("see the failing test names above; rerun a single test with --filter.", "lihat nama tes yang gagal di atas; jalankan ulang satu tes dengan --filter.")).ConfigureAwait(false);
     }
 
     public static async Task<int> BenchmarkAsync(IReadOnlyList<string> args, CureConsole console, CancellationToken ct)
@@ -65,7 +65,8 @@ public static partial class SdkCommands
                 .ToList();
             if (candidates.Count != 1)
             {
-                console.Error($"Ditemukan {candidates.Count} proyek benchmark (*Benchmarks*.csproj).", "tentukan satu dengan --project <csproj>.");
+                console.Error(L.T($"Found {candidates.Count} benchmark projects (*Benchmarks*.csproj).", $"Ditemukan {candidates.Count} proyek benchmark (*Benchmarks*.csproj)."),
+                    L.T("name one with --project <csproj>.", "tentukan satu dengan --project <csproj>."));
                 return ExitCodes.Usage;
             }
             project = candidates[0];
@@ -73,8 +74,8 @@ public static partial class SdkCommands
         var sdkArgs = new List<string> { "run", "-c", "Release", "--project", project, "--" };
         sdkArgs.AddRange(reader.Positionals);
         sdkArgs.AddRange(reader.Passthrough);
-        console.Info("Hasil benchmark hanya sah untuk mesin ini; catat CPU, RAM, OS, dan versi SDK saat melaporkannya.");
-        return await RunSdkAsync(sdkArgs, console, ct, "Benchmark gagal dijalankan.", "pastikan proyek terbangun dalam konfigurasi Release.").ConfigureAwait(false);
+        console.Info(L.T("Benchmark results only hold for this machine; record the CPU, RAM, OS, and SDK version when you report them.", "Hasil benchmark hanya sah untuk mesin ini; catat CPU, RAM, OS, dan versi SDK saat melaporkannya."));
+        return await RunSdkAsync(sdkArgs, console, ct, L.T("The benchmark failed to run.", "Benchmark gagal dijalankan."), L.T("make sure the project builds in the Release configuration.", "pastikan proyek terbangun dalam konfigurasi Release.")).ConfigureAwait(false);
     }
 
     [GeneratedRegex(@"(?<sev>warning|error)\s+(?<code>[A-Z]+[0-9]+)\s*:")]
@@ -106,11 +107,11 @@ public static partial class SdkCommands
             codes[code] = codes.GetValueOrDefault(code) + 1;
         }
 
-        console.Plain("CURE DIAGNOSTICS (profil strict)");
-        if (byCategory.Count == 0) console.Plain("  tidak ada temuan.");
+        console.Plain(L.T("CURE DIAGNOSTICS (strict profile)", "CURE DIAGNOSTICS (profil strict)"));
+        if (byCategory.Count == 0) console.Plain(L.T("  no findings.", "  tidak ada temuan."));
         foreach (var (category, codes) in byCategory)
         {
-            console.Plain($"  {category}:");
+            console.Plain($"  {CategoryLabel(category)}:");
             foreach (var (code, count) in codes) console.Plain($"    {code} x{count}");
         }
 
@@ -119,12 +120,13 @@ public static partial class SdkCommands
         auditArgs.AddRange(new[] { "package", "--vulnerable", "--include-transitive" });
         console.Detail(ProcessRunner.Describe("dotnet", auditArgs));
         var audit = await ProcessRunner.RunAsync("dotnet", auditArgs, cancellationToken: ct).ConfigureAwait(false);
-        console.Plain("  audit dependensi (dotnet list package --vulnerable):");
+        console.Plain(L.T("  dependency audit (dotnet list package --vulnerable):", "  audit dependensi (dotnet list package --vulnerable):"));
         foreach (var line in audit.Output.Where(l => l.Trim().Length > 0)) console.Plain("    " + line.Trim());
 
         if (build.ExitCode != 0 || errors > 0)
         {
-            console.Error($"Build strict menghasilkan {errors} error.", "jalankan ulang dengan --verbose untuk melihat baris lengkapnya.");
+            console.Error(L.T($"The strict build produced {errors} error(s).", $"Build strict menghasilkan {errors} error."),
+                L.T("rerun with --verbose to see the full lines.", "jalankan ulang dengan --verbose untuk melihat baris lengkapnya."));
             return ExitCodes.BuildFailed;
         }
         return ExitCodes.Ok;
@@ -135,15 +137,24 @@ public static partial class SdkCommands
     {
         if (code.StartsWith("NU19", StringComparison.Ordinal) || code.StartsWith("CA2", StringComparison.Ordinal) && code.CompareTo("CA2100") >= 0 && code.CompareTo("CA2200") < 0
             || code.StartsWith("CA3", StringComparison.Ordinal) || code.StartsWith("CA5", StringComparison.Ordinal))
-            return "keamanan";
+            return "security";
         if (code.StartsWith("IL", StringComparison.Ordinal) || code.StartsWith("CURE3", StringComparison.Ordinal) || code.StartsWith("LAI", StringComparison.Ordinal))
-            return "kompatibilitas";
+            return "compatibility";
         if (code.StartsWith("CA18", StringComparison.Ordinal) || code.StartsWith("CURE4", StringComparison.Ordinal))
-            return "performa";
+            return "performance";
         if (code.StartsWith("CS", StringComparison.Ordinal) || code.StartsWith("CURE", StringComparison.Ordinal) || code.StartsWith("CA", StringComparison.Ordinal))
-            return "kebenaran";
-        return "lainnya";
+            return "correctness";
+        return "other";
     }
+
+    private static string CategoryLabel(string category) => !L.Indonesian ? category : category switch
+    {
+        "security" => "keamanan",
+        "compatibility" => "kompatibilitas",
+        "performance" => "performa",
+        "correctness" => "kebenaran",
+        _ => "lainnya",
+    };
 
     /// <summary>
     /// Folder yang berisi solusi dan proyek sekaligus membuat 'dotnet build' bingung;
@@ -178,7 +189,8 @@ public static partial class SdkCommands
         var result = await ProcessRunner.RunAsync("dotnet", sdkArgs, onLine: console.Plain, cancellationToken: ct).ConfigureAwait(false);
         if (!result.Started)
         {
-            console.Error("SDK .NET ('dotnet') tidak ditemukan di PATH.", $"pasang .NET SDK lalu jalankan '{ProductInfo.CommandName} doctor'.");
+            console.Error(L.T("The .NET SDK ('dotnet') was not found on PATH.", "SDK .NET ('dotnet') tidak ditemukan di PATH."),
+                L.T($"install the .NET SDK, then run '{ProductInfo.CommandName} doctor'.", $"pasang .NET SDK lalu jalankan '{ProductInfo.CommandName} doctor'."));
             return ExitCodes.Failure;
         }
         if (result.ExitCode != 0) console.Error(failure, nextStep);

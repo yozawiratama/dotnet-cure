@@ -6,7 +6,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>__NS__</RootNamespace>
-    <!-- Peringatan trim/AOT muncul sejak build biasa, bukan baru saat publish. -->
+    <!-- Trim/AOT warnings show up in a normal build, not only at publish. -->
     <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
     <EnableAotAnalyzer>true</EnableAotAnalyzer>
     <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>

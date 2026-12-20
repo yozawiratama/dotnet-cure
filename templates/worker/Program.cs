@@ -5,7 +5,7 @@ builder.Services.AddHostedService<TickWorker>();
 builder.Services.Configure<HostOptions>(options =>
 {
     options.ShutdownTimeout = TimeSpan.FromSeconds(15);
-    // Layanan latar yang gagal menghentikan host, bukan mati diam-diam.
+    // A failing background service stops the host instead of dying silently.
     options.BackgroundServiceExceptionBehavior = BackgroundServiceExceptionBehavior.StopHost;
 });
 
@@ -13,7 +13,7 @@ using var host = builder.Build();
 
 if (args.Contains("--smoke"))
 {
-    // Mode asap untuk `cure smoke`: nyalakan, pastikan sampai siap, lalu berhenti rapi.
+    // Smoke mode for `cure smoke`: start, make sure it gets ready, then stop cleanly.
     await host.StartAsync();
     await host.StopAsync();
     Console.WriteLine("smoke: ok");

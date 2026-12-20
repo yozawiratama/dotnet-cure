@@ -45,7 +45,7 @@ public sealed class CureConsole
         {
             ErrorCount++;
             _err.WriteLine("error: " + message);
-            if (!string.IsNullOrWhiteSpace(nextStep)) _err.WriteLine("  langkah berikutnya: " + nextStep);
+            if (!string.IsNullOrWhiteSpace(nextStep)) _err.WriteLine(L.T("  next step: ", "  langkah berikutnya: ") + nextStep);
         }
     }
 

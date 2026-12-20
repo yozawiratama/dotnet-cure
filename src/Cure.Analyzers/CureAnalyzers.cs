@@ -28,42 +28,42 @@ namespace Cure.Analyzers
 
         public static readonly DiagnosticDescriptor BlockingOnTask = new DiagnosticDescriptor(
             DiagnosticIds.BlockingOnTask,
-            "Memblokir thread pada Task",
-            "'{0}' memblokir thread sampai task selesai; gunakan await",
+            "Blocking a thread on a Task",
+            "'{0}' blocks the thread until the task completes; use await",
             "Cure.Async", DiagnosticSeverity.Warning, isEnabledByDefault: true,
-            description: "Sync-over-async menahan thread ThreadPool dan bisa menyebabkan kelaparan thread atau deadlock. Kepercayaan tinggi: polanya pasti, dampaknya bergantung beban.",
+            description: "Sync-over-async holds a ThreadPool thread and can cause thread starvation or deadlock. High confidence: the pattern is certain, the impact depends on load.",
             helpLinkUri: Help + DiagnosticIds.BlockingOnTask);
 
         public static readonly DiagnosticDescriptor AsyncVoid = new DiagnosticDescriptor(
             DiagnosticIds.AsyncVoid,
-            "Metode async void",
-            "Metode '{0}' adalah async void: pengecualiannya tidak bisa ditangkap pemanggil; kembalikan Task",
+            "async void method",
+            "Method '{0}' is async void: the caller cannot catch its exceptions; return Task",
             "Cure.Async", DiagnosticSeverity.Warning, isEnabledByDefault: true,
-            description: "async void hanya layak untuk event handler. Di tempat lain kegagalannya meruntuhkan proses dan pekerjaannya tidak punya pemilik.",
+            description: "async void only suits event handlers. Anywhere else a failure brings the process down and the work has no owner.",
             helpLinkUri: Help + DiagnosticIds.AsyncVoid);
 
         public static readonly DiagnosticDescriptor DetachedTask = new DiagnosticDescriptor(
             DiagnosticIds.DetachedTask,
-            "Pekerjaan dilepas tanpa pemilik",
-            "Task dari '{0}' dibuang ke discard: pekerjaan berjalan tanpa pemilik, pembatalan, atau penanganan kegagalan",
+            "Work detached without an owner",
+            "The task from '{0}' is discarded: the work runs with no owner, no cancellation, and no failure handling",
             "Cure.Async", DiagnosticSeverity.Warning, isEnabledByDefault: true,
-            description: "Pekerjaan latar harus punya pemilik yang teramati. Bila memang sengaja dilepas, nyatakan dengan suppression beralasan.",
+            description: "Background work must have an observed owner. When detaching is intended, say so with a justified suppression.",
             helpLinkUri: Help + DiagnosticIds.DetachedTask);
 
         public static readonly DiagnosticDescriptor BufferNotDisposed = new DiagnosticDescriptor(
             DiagnosticIds.BufferNotDisposed,
-            "Buffer sewaan tidak dikembalikan",
-            "'{0}' menyewa MemoryBuffer tanpa 'using' atau Dispose: buffer tidak kembali ke pool",
+            "Rented buffer not returned",
+            "'{0}' rents a MemoryBuffer without 'using' or Dispose: the buffer never returns to the pool",
             "Cure.Memory", DiagnosticSeverity.Warning, isEnabledByDefault: true,
-            description: "Buffer sewaan yang tidak dikembalikan menghapus manfaat pooling. Heuristik lokal: tidak mengikuti kepemilikan lintas metode.",
+            description: "A rented buffer that is not returned removes the benefit of pooling. Local heuristic: ownership is not followed across methods.",
             helpLinkUri: Help + DiagnosticIds.BufferNotDisposed);
 
         public static readonly DiagnosticDescriptor DynamicCode = new DiagnosticDescriptor(
             DiagnosticIds.DynamicCode,
-            "Kode dinamis tidak kompatibel dengan NativeAOT",
-            "'{0}' membutuhkan pembangkitan atau pemuatan kode saat jalan, yang tidak tersedia di NativeAOT",
+            "Dynamic code is not compatible with NativeAOT",
+            "'{0}' needs code generation or loading at run time, which NativeAOT does not provide",
             "Cure.Aot", DiagnosticSeverity.Warning, isEnabledByDefault: true,
-            description: "Reflection.Emit dan pemuatan assembly dari berkas tidak didukung NativeAOT. Melengkapi analyzer trim/AOT bawaan SDK.",
+            description: "Reflection.Emit and loading assemblies from files are not supported by NativeAOT. Complements the SDK's built-in trim/AOT analyzers.",
             helpLinkUri: Help + DiagnosticIds.DynamicCode);
     }
 

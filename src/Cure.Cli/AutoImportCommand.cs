@@ -9,7 +9,7 @@ public static class AutoImportCommand
     {
         if (args.Count == 0 || args[0] != "resolve")
         {
-            console.Error("Pemakaian: autoimport resolve --rsp <file>.");
+            console.Error(L.T("Usage: autoimport resolve --rsp <file>.", "Pemakaian: autoimport resolve --rsp <file>."));
             return ExitCodes.Usage;
         }
         var reader = CliApp.ParseOrReport(args.Skip(1).ToList(), new[] { "rsp" }, Array.Empty<string>(), forwardUnknown: false, console, "autoimport");
@@ -17,7 +17,8 @@ public static class AutoImportCommand
         var rsp = reader.Value("rsp");
         if (rsp is null || !File.Exists(rsp))
         {
-            console.Error("--rsp wajib menunjuk berkas respons yang dibuat target build.", "perintah ini dipanggil oleh MSBuild; jalankan 'cure build'.");
+            console.Error(L.T("--rsp must point at the response file written by the build target.", "--rsp wajib menunjuk berkas respons yang dibuat target build."),
+                L.T("this command is called by MSBuild; run 'cure build'.", "perintah ini dipanggil oleh MSBuild; jalankan 'cure build'."));
             return ExitCodes.Usage;
         }
 

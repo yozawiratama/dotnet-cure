@@ -1,8 +1,8 @@
 <Project>
   <!--
-    Profil mutu Cure. Ini bundel kebijakan, bukan bahasa atau runtime berbeda.
-    Setiap aturan bisa ditimpa lewat .editorconfig atau properti proyek.
-    Profil dipilih lewat -p:CureQualityProfile=dev|production|strict (cure publish menyetelnya).
+    Cure quality profiles. These are policy bundles, not a different language or runtime.
+    Every rule can be overridden through .editorconfig or project properties.
+    The profile is chosen with -p:CureQualityProfile=dev|production|strict (cure publish sets it).
   -->
   <PropertyGroup>
     <CureQualityProfile Condition="'$(CureQualityProfile)' == ''">dev</CureQualityProfile>
@@ -12,7 +12,7 @@
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(CureQualityProfile)' == 'production' or '$(CureQualityProfile)' == 'strict'">
-    <!-- Hanya diagnostik kebenaran terpilih yang dinaikkan; peringatan pihak ketiga tidak disapu rata. -->
+    <!-- Only selected correctness diagnostics are escalated; third-party warnings are not swept up. -->
     <WarningsAsErrors>$(WarningsAsErrors);nullable</WarningsAsErrors>
     <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
     <EnableAotAnalyzer>true</EnableAotAnalyzer>
@@ -23,9 +23,9 @@
   <PropertyGroup Condition="'$(CureQualityProfile)' == 'strict'">
     <AnalysisMode>Recommended</AnalysisMode>
     <!--
-      Strict menaikkan diagnostik TERPILIH lewat cure-strict.globalconfig, bukan semua peringatan:
-      preferensi gaya tidak boleh menjadi kegagalan build (filosofi 5.3, AN-009).
-      Menyapu rata tetap bisa, tetapi harus diminta: -p:CureStrictWarningsAsErrors=true.
+      Strict escalates SELECTED diagnostics through cure-strict.globalconfig, not every warning:
+      a style preference must never become a build failure (philosophy 5.3, AN-009).
+      A full sweep is still possible, but it has to be asked for: -p:CureStrictWarningsAsErrors=true.
     -->
     <TreatWarningsAsErrors Condition="'$(CureStrictWarningsAsErrors)' == 'true'">true</TreatWarningsAsErrors>
     <NuGetAuditLevel>low</NuGetAuditLevel>

@@ -55,7 +55,7 @@ public sealed class PublishRunner
             }
             else
             {
-                _console.Warn($"Folder keluaran '{final}' berisi berkas yang bukan hasil {ProductInfo.CommandName}; berkas lama tidak dihapus dan akan ikut terhitung di laporan ukuran.");
+                _console.Warn(L.T($"Output folder '{final}' holds files that {ProductInfo.CommandName} did not produce; the old files are kept and will be counted in the size report.", $"Folder keluaran '{final}' berisi berkas yang bukan hasil {ProductInfo.CommandName}; berkas lama tidak dihapus dan akan ikut terhitung di laporan ukuran."));
                 foreach (var file in Directory.EnumerateFiles(staging, "*", SearchOption.AllDirectories))
                 {
                     var target = Path.Combine(final, Path.GetRelativePath(staging, file));
@@ -74,29 +74,29 @@ public sealed class PublishRunner
         var staged = request with { OutputDirectory = staging };
         if (!File.Exists(request.ProjectPath))
         {
-            _console.Error($"Berkas proyek tidak ditemukan: {request.ProjectPath}", "berikan --project <jalur .csproj> atau jalankan dari folder proyek.");
+            _console.Error(L.T($"Project file not found: {request.ProjectPath}", $"Berkas proyek tidak ditemukan: {request.ProjectPath}"), L.T("pass --project <path to .csproj> or run from the project folder.", "berikan --project <jalur .csproj> atau jalankan dari folder proyek."));
             return new PublishOutcome(ExitCodes.Usage, null, null);
         }
 
         if (request.Target.Support == TargetSupport.Unvalidated)
-            _console.Warn($"Target {request.Target.Rid} belum divalidasi oleh {ProductInfo.ProductName}; hasil tidak dijamin oleh matriks dukungan.");
+            _console.Warn(L.T($"Target {request.Target.Rid} has not been validated by {ProductInfo.ProductName}; the support matrix makes no promise about the result.", $"Target {request.Target.Rid} belum divalidasi oleh {ProductInfo.ProductName}; hasil tidak dijamin oleh matriks dukungan."));
         else if (request.Target.Support == TargetSupport.Candidate)
-            _console.Warn($"Target {request.Target.Rid} berstatus kandidat: toolchain dan dependensi native belum tervalidasi penuh.");
+            _console.Warn(L.T($"Target {request.Target.Rid} is a candidate: its toolchain and native dependencies are not fully validated.", $"Target {request.Target.Rid} berstatus kandidat: toolchain dan dependensi native belum tervalidasi penuh."));
 
         if (request.Package == PackageShape.Container && request.Target.Os != "linux")
         {
-            _console.Error("Kemasan container di 0.1 hanya untuk target linux.", "pilih --target linux-x64 / linux-arm64 / linux-musl-x64.");
+            _console.Error(L.T("Container packaging in 0.1 is for linux targets only.", "Kemasan container di 0.1 hanya untuk target linux."), L.T("choose --target linux-x64 / linux-arm64 / linux-musl-x64.", "pilih --target linux-x64 / linux-arm64 / linux-musl-x64."));
             return new PublishOutcome(ExitCodes.UnsupportedTarget, null, null);
         }
         if (request.ReadyToRun && request.Mode == DeploymentMode.NativeAot)
-            _console.Warn("--ready-to-run diabaikan: ReadyToRun adalah optimasi CoreCLR, bukan bagian dari NativeAOT.");
+            _console.Warn(L.T("--ready-to-run ignored: ReadyToRun is a CoreCLR optimisation, not part of NativeAOT.", "--ready-to-run diabaikan: ReadyToRun adalah optimasi CoreCLR, bukan bagian dari NativeAOT."));
         if (request.Trim && request.Mode == DeploymentMode.FrameworkDependent)
-            _console.Warn("--trim diabaikan: trimming tidak berlaku untuk mode framework-dependent.");
+            _console.Warn(L.T("--trim ignored: trimming does not apply to framework-dependent mode.", "--trim diabaikan: trimming tidak berlaku untuk mode framework-dependent."));
 
         var facts = await EnvironmentProbe.ReadProjectAsync(request.ProjectPath, ct).ConfigureAwait(false);
         if (facts is null)
         {
-            _console.Error("Tidak bisa membaca properti proyek lewat 'dotnet msbuild'.", $"jalankan '{ProductInfo.CommandName} doctor' untuk memeriksa SDK.");
+            _console.Error(L.T("Could not read the project properties through 'dotnet msbuild'.", "Tidak bisa membaca properti proyek lewat 'dotnet msbuild'."), L.T($"run '{ProductInfo.CommandName} doctor' to check the SDK.", $"jalankan '{ProductInfo.CommandName} doctor' untuk memeriksa SDK."));
             return new PublishOutcome(ExitCodes.BuildFailed, null, null);
         }
 
@@ -129,42 +129,44 @@ public sealed class PublishRunner
         {
             if (attempt.ExitCode != 0 && AotWarningParser.LooksLikeCrossOs(attempt.Output))
             {
-                _console.Error("SDK menolak kompilasi NativeAOT lintas OS.", "publish di host dengan OS yang sama dengan target.");
+                _console.Error(L.T("The SDK refused to compile NativeAOT across operating systems.", "SDK menolak kompilasi NativeAOT lintas OS."), L.T("publish on a host with the same OS as the target.", "publish di host dengan OS yang sama dengan target."));
                 return new PublishOutcome(ExitCodes.UnsupportedTarget, null, null);
             }
             if (attempt.ExitCode != 0 && attempt.Issues.Count == 0 && AotWarningParser.LooksLikeMissingToolchain(attempt.Output))
             {
-                _console.Error("Toolchain native untuk NativeAOT tidak ditemukan di host ini.",
+                _console.Error(L.T("The native toolchain for NativeAOT was not found on this host.", "Toolchain native untuk NativeAOT tidak ditemukan di host ini."),
                     _host.Os == "win"
-                        ? "pasang workload 'Desktop development with C++' di Visual Studio Installer."
-                        : "pasang clang dan zlib1g-dev (Debian/Ubuntu: apt install clang zlib1g-dev).");
+                        ? L.T("install the 'Desktop development with C++' workload in the Visual Studio Installer.", "pasang workload 'Desktop development with C++' di Visual Studio Installer.")
+                        : _host.Os == "osx"
+                            ? L.T("install the Xcode command line tools (xcode-select --install).", "pasang Xcode command line tools (xcode-select --install).")
+                            : L.T("install clang and zlib1g-dev (Debian/Ubuntu: apt install clang zlib1g-dev).", "pasang clang dan zlib1g-dev (Debian/Ubuntu: apt install clang zlib1g-dev)."));
                 return new PublishOutcome(ExitCodes.MissingToolchain, null, null);
             }
             // Error kompilasi biasa bisa muncul bersama peringatan IL dari analyzer. Itu build yang
             // rusak, bukan ketidakcocokan AOT, dan fallback tidak akan menolongnya.
             if (attempt.Issues.Count == 0 || attempt.ExitCode != 0 && AotWarningParser.HasNonAotErrors(attempt.Output))
             {
-                _console.Error("Build aplikasi gagal sebelum analisis AOT selesai (bukan masalah kompatibilitas AOT).",
-                    $"perbaiki error kompilasi di atas; jalankan ulang dengan --verbose untuk perintah SDK yang dipakai.");
+                _console.Error(L.T("The application build failed before AOT analysis finished (this is not an AOT compatibility problem).", "Build aplikasi gagal sebelum analisis AOT selesai (bukan masalah kompatibilitas AOT)."),
+                    L.T("fix the compile errors above; rerun with --verbose to see the SDK command used.", "perbaiki error kompilasi di atas; jalankan ulang dengan --verbose untuk perintah SDK yang dipakai."));
                 return new PublishOutcome(ExitCodes.BuildFailed, null, null);
             }
 
-            _console.Error($"Aplikasi belum kompatibel dengan NativeAOT: {attempt.Issues.Count} penghalang.");
+            _console.Error(L.T($"The application is not NativeAOT-compatible yet: {attempt.Issues.Count} blocker(s).", $"Aplikasi belum kompatibel dengan NativeAOT: {attempt.Issues.Count} penghalang."));
             foreach (var issue in attempt.Issues)
-                _console.Plain($"  {issue.Code}: {issue.Message}" + (issue.Origin.Length > 0 ? $"\n      di {issue.Origin}" : ""));
+                _console.Plain($"  {issue.Code}: {issue.Message}" + (issue.Origin.Length > 0 ? L.T("\n      at ", "\n      di ") + issue.Origin : ""));
 
             if (request.AllowFallback != DeploymentMode.SelfContained)
             {
                 _console.Plain("");
-                _console.Plain("Tidak ada artefak yang dinyatakan sah; mode TIDAK diturunkan secara otomatis.");
-                _console.Plain("Pilihan:");
-                _console.Plain("  1. Perbaiki atau ganti kode/dependensi yang disebut di atas.");
-                _console.Plain($"  2. Terima fallback secara eksplisit: {ProductInfo.CommandName} publish --target {request.Target.Rid} --mode native --allow-fallback self-contained");
-                _console.Plain($"  3. Pilih mode kompatibilitas: {ProductInfo.CommandName} publish --target {request.Target.Rid} --mode self-contained");
+                _console.Plain(L.T("No artifact was declared valid; the mode was NOT lowered automatically.", "Tidak ada artefak yang dinyatakan sah; mode TIDAK diturunkan secara otomatis."));
+                _console.Plain(L.T("Options:", "Pilihan:"));
+                _console.Plain(L.T("  1. Fix or replace the code or dependency named above.", "  1. Perbaiki atau ganti kode/dependensi yang disebut di atas."));
+                _console.Plain(L.T("  2. Accept the fallback explicitly: ", "  2. Terima fallback secara eksplisit: ") + $"{ProductInfo.CommandName} publish --target {request.Target.Rid} --mode native --allow-fallback self-contained");
+                _console.Plain(L.T("  3. Choose the compatibility mode: ", "  3. Pilih mode kompatibilitas: ") + $"{ProductInfo.CommandName} publish --target {request.Target.Rid} --mode self-contained");
                 return new PublishOutcome(ExitCodes.AotIncompatible, null, null);
             }
 
-            fallbackReason = $"NativeAOT tidak kompatibel: {string.Join(", ", attempt.Issues.Select(i => i.Code).Distinct())} ({attempt.Issues.Count} penghalang).";
+            fallbackReason = $"NativeAOT not compatible: {string.Join(", ", attempt.Issues.Select(i => i.Code).Distinct())} ({attempt.Issues.Count} blocker(s)).";
             AnnounceFallback(fallbackReason);
             mode = DeploymentMode.SelfContained;
             DeleteDirectory(staging);
@@ -173,7 +175,7 @@ public sealed class PublishRunner
 
         if (attempt.ExitCode != 0)
         {
-            _console.Error($"'dotnet publish' gagal dengan kode {attempt.ExitCode}.", "periksa error build di atas; --verbose menampilkan perintah SDK lengkap.");
+            _console.Error(L.T($"'dotnet publish' failed with code {attempt.ExitCode}.", $"'dotnet publish' gagal dengan kode {attempt.ExitCode}."), L.T("check the build errors above; --verbose shows the full SDK command.", "periksa error build di atas; --verbose menampilkan perintah SDK lengkap."));
             return new PublishOutcome(ExitCodes.BuildFailed, null, null);
         }
 
@@ -185,16 +187,16 @@ public sealed class PublishRunner
 
         PrintReport(request, manifest);
         _console.Info($"Manifest: {manifestPath}");
-        _console.Info($"Uji di lingkungan bersih belum dijalankan. Jalankan: {ProductInfo.CommandName} smoke --publish-dir \"{request.OutputDirectory}\"");
+        _console.Info(L.T("The clean-environment test has not been run. Run: ", "Uji di lingkungan bersih belum dijalankan. Jalankan: ") + $"{ProductInfo.CommandName} smoke --publish-dir \"{request.OutputDirectory}\"");
         return new PublishOutcome(ExitCodes.Ok, manifest, manifestPath);
     }
 
     private void AnnounceFallback(string reason)
     {
-        _console.Warn("FALLBACK EKSPLISIT ke self-contained CoreCLR (diminta lewat --allow-fallback).");
-        _console.Plain("  alasan:   " + reason);
-        _console.Plain("  runtime:  CoreCLR dan JIT ikut dibundel; target tetap tidak perlu memasang .NET Runtime.");
-        _console.Plain("  dampak:   artefak lebih besar dan start lebih lambat dibanding NativeAOT; angka nyata ada di laporan ukuran.");
+        _console.Warn(L.T("EXPLICIT FALLBACK to self-contained CoreCLR (requested through --allow-fallback).", "FALLBACK EKSPLISIT ke self-contained CoreCLR (diminta lewat --allow-fallback)."));
+        _console.Plain(L.T("  reason:   ", "  alasan:   ") + reason);
+        _console.Plain(L.T("  runtime:  CoreCLR and the JIT are bundled; the target still needs no .NET Runtime installed.", "  runtime:  CoreCLR dan JIT ikut dibundel; target tetap tidak perlu memasang .NET Runtime."));
+        _console.Plain(L.T("  impact:   a larger artifact and a slower start than NativeAOT; the real numbers are in the size report.", "  dampak:   artefak lebih besar dan start lebih lambat dibanding NativeAOT; angka nyata ada di laporan ukuran."));
     }
 
 
@@ -203,16 +205,16 @@ public sealed class PublishRunner
     /// libicu. ICU dimuat saat jalan (dlopen), jadi tidak muncul di daftar ldd.
     /// </summary>
     internal const string IcuAssumption =
-        "libicu WAJIB ada di target: tanpa itu aplikasi berhenti saat start. ICU dimuat saat jalan, jadi tidak terlihat di daftar dependensi ldd. "
-        + "Kebutuhan ini hilang dengan --invariant-globalization (perilaku budaya/pengurutan berubah; opt-in).";
+        "libicu MUST be present on the target: without it the application stops at startup. ICU is loaded at run time, so it does not show up in the ldd dependency list. "
+        + "The requirement goes away with --invariant-globalization (culture and sorting behaviour change; opt-in).";
 
     /// <summary>
     /// Terbukti 2026-12-20: API acuan linux-arm64 berhenti dengan "No usable version of libssl was
     /// found" saat menghitung SHA-256 di lingkungan tanpa OpenSSL. Juga dimuat saat jalan.
     /// </summary>
     internal const string OpenSslAssumption =
-        "OpenSSL (libssl) WAJIB ada di target bila aplikasi memakai kriptografi, hash, HTTPS, atau TLS: tanpa itu proses berhenti saat pemakaian pertama. "
-        + "Dimuat saat jalan, jadi tidak terlihat di daftar dependensi ldd.";
+        "OpenSSL (libssl) MUST be present on the target when the application uses cryptography, hashing, HTTPS, or TLS: without it the process stops at first use. "
+        + "It is loaded at run time, so it does not show up in the ldd dependency list.";
 
     private sealed record Attempt(int ExitCode, IReadOnlyList<string> Output, IReadOnlyList<CompatibilityIssue> Issues, IReadOnlyList<string> Arguments);
 
@@ -227,8 +229,8 @@ public sealed class PublishRunner
         var intermediate = await EnvironmentProbe.RidIntermediateDirectoryAsync(request.ProjectPath, request.Target.Rid, ct).ConfigureAwait(false);
         if (intermediate is not null) DeleteDirectory(intermediate);
         else if (mode != DeploymentMode.FrameworkDependent)
-            _console.Warn("Folder antara per-RID tidak bisa dipastikan; analisis AOT mungkin memakai hasil build lama. Hapus folder obj bila ragu.");
-        _console.Info($"Publish {Names.Of(mode)} untuk {request.Target.Rid} ...");
+            _console.Warn(L.T("The per-RID intermediate folder could not be determined; AOT analysis may reuse an old build. Delete the obj folder when in doubt.", "Folder antara per-RID tidak bisa dipastikan; analisis AOT mungkin memakai hasil build lama. Hapus folder obj bila ragu."));
+        _console.Info(L.T($"Publishing {Names.Of(mode)} for {request.Target.Rid} ...", $"Publish {Names.Of(mode)} untuk {request.Target.Rid} ..."));
         _console.Detail(ProcessRunner.Describe("dotnet", args));
         var result = await ProcessRunner.RunAsync("dotnet", args, onLine: line =>
         {
@@ -291,25 +293,25 @@ public sealed class PublishRunner
         // Asumsi ABI: dibedakan mana yang terukur dan mana yang hanya dideklarasikan.
         if (target.Os == "linux")
         {
-            manifest.AbiAssumptions.Add($"libc: {target.Libc} (dideklarasikan oleh RID)");
+            manifest.AbiAssumptions.Add($"libc: {target.Libc} (declared by the RID)");
             if (mode != DeploymentMode.FrameworkDependent && _host.Os == "linux")
             {
                 var glibc = await EnvironmentProbe.GlibcVersionAsync(viaWsl: false).ConfigureAwait(false);
                 if (glibc is not null && target.Libc == "glibc" && mode == DeploymentMode.NativeAot)
-                    manifest.AbiAssumptions.Add($"glibc >= {glibc} (terukur: versi host build; biner native terikat pada versi ini atau lebih baru)");
+                    manifest.AbiAssumptions.Add($"glibc >= {glibc} (measured: the build host's version; the native binary is bound to this version or newer)");
             }
-            manifest.ExternalAssumptions.Add("Fasilitas OS tetap dibutuhkan: DNS, penyimpanan sertifikat TLS, data zona waktu (dideklarasikan).");
+            manifest.ExternalAssumptions.Add("OS facilities are still required: DNS, the TLS certificate store, time zone data (declared).");
             if (mode != DeploymentMode.FrameworkDependent) manifest.ExternalAssumptions.Add(OpenSslAssumption);
             if (!request.InvariantGlobalization)
                 manifest.ExternalAssumptions.Add(IcuAssumption);
         }
         else if (target.Os == "win")
         {
-            manifest.AbiAssumptions.Add("Windows x64/arm64 yang didukung .NET terpasang; tidak ada pemeriksaan versi minimum oleh tool (dideklarasikan).");
+            manifest.AbiAssumptions.Add("A Windows x64/arm64 release supported by .NET is installed; the tool does not check a minimum version (declared).");
         }
 
         if (mode == DeploymentMode.FrameworkDependent)
-            manifest.ExternalAssumptions.Add($".NET Runtime yang cocok dengan {facts.TargetFramework} HARUS terpasang di target.");
+            manifest.ExternalAssumptions.Add($"A .NET Runtime matching {facts.TargetFramework} MUST be installed on the target.");
 
         var mainExe = artifacts.FirstOrDefault(a => a.Category == ArtifactCategory.MainExecutable);
         if (mainExe is not null)
@@ -338,7 +340,7 @@ public sealed class PublishRunner
                 }
                 else
                 {
-                    _console.Warn("Image container tidak terbangun (docker tidak tersedia atau build gagal); Dockerfile tetap ditulis, ukuran image tidak diukur.");
+                    _console.Warn(L.T("The container image was not built (docker unavailable or the build failed); the Dockerfile is still written, the image size is not measured.", "Image container tidak terbangun (docker tidak tersedia atau build gagal); Dockerfile tetap ditulis, ukuran image tidak diukur."));
                 }
             }
             manifest.Container = info;
@@ -355,23 +357,25 @@ public sealed class PublishRunner
         var baseline = SizeReport.LoadBaseline(baselinePath);
 
         var warnings = new List<string>();
-        if (manifest.FallbackReason is not null) warnings.Add("Fallback dari NativeAOT: " + manifest.FallbackReason);
+        if (manifest.FallbackReason is not null) warnings.Add(L.T("Fallback from NativeAOT: ", "Fallback dari NativeAOT: ") + manifest.FallbackReason);
         foreach (var w in manifest.CompatibilityWarnings) warnings.Add($"{w.Code}: {w.Message}");
-        if (manifest.ReadyToRun) warnings.Add("ReadyToRun menambah ukuran artefak dan waktu publish dibanding keluaran non-R2R; bandingkan dengan baseline tanpa --ready-to-run (SIZE-009).");
-        if (manifest.NativeDependencyDiscovery == "not-available") warnings.Add("Dependensi pustaka native tidak bisa ditemukan otomatis di host ini.");
-        if (manifest.ExternalAssumptions.Contains(IcuAssumption)) warnings.Add("Dependensi OS: " + IcuAssumption);
-        if (manifest.ExternalAssumptions.Contains(OpenSslAssumption)) warnings.Add("Dependensi OS: " + OpenSslAssumption);
-        if (manifest.SingleFile) warnings.Add("Single-file: aktif. Satu berkas bukan berarti tanpa dependensi eksternal: pustaka OS native dan berkas di samping executable tetap dibutuhkan (DEP-011).");
+        if (manifest.ReadyToRun) warnings.Add(L.T("ReadyToRun adds artifact size and publish time compared with non-R2R output; compare against a baseline without --ready-to-run (SIZE-009).", "ReadyToRun menambah ukuran artefak dan waktu publish dibanding keluaran non-R2R; bandingkan dengan baseline tanpa --ready-to-run (SIZE-009)."));
+        if (manifest.NativeDependencyDiscovery == "not-available") warnings.Add(L.T("Native library dependencies could not be discovered automatically on this host.", "Dependensi pustaka native tidak bisa ditemukan otomatis di host ini."));
+        if (manifest.ExternalAssumptions.Contains(IcuAssumption)) warnings.Add(L.T("OS dependency: ", "Dependensi OS: ") + IcuAssumption);
+        if (manifest.ExternalAssumptions.Contains(OpenSslAssumption)) warnings.Add(L.T("OS dependency: ", "Dependensi OS: ") + OpenSslAssumption);
+        if (manifest.SingleFile) warnings.Add(L.T("Single-file: on. One file does not mean no external dependencies: native OS libraries and files next to the executable are still required (DEP-011).", "Single-file: aktif. Satu berkas bukan berarti tanpa dependensi eksternal: pustaka OS native dan berkas di samping executable tetap dibutuhkan (DEP-011)."));
         if (manifest.Container is { } c)
-            warnings.Add($"Kemasan container: base image {c.BaseImage}; .NET Runtime di dalam image: {(c.IncludesDotnetRuntime ? "ya" : "tidak")}; "
-                + (c.ImageBytes is long bytes ? $"ukuran image terukur {SizeReport.FormatBytes(bytes)}." : "image TIDAK dibangun, ukurannya tidak terukur (pakai --build-image dengan Docker aktif)."));
-        if (manifest.RequiresInstalledDotnetRuntime) warnings.Add("Target HARUS memasang .NET Runtime yang cocok; ini bukan artefak untuk mesin bersih.");
+            warnings.Add(L.T($"Container packaging: base image {c.BaseImage}; .NET Runtime inside the image: {(c.IncludesDotnetRuntime ? "yes" : "no")}; ", $"Kemasan container: base image {c.BaseImage}; .NET Runtime di dalam image: {(c.IncludesDotnetRuntime ? "ya" : "tidak")}; ")
+                + (c.ImageBytes is long bytes
+                    ? L.T($"measured image size {SizeReport.FormatBytes(bytes)}.", $"ukuran image terukur {SizeReport.FormatBytes(bytes)}.")
+                    : L.T("the image was NOT built, so its size is not measured (use --build-image with Docker running).", "image TIDAK dibangun, ukurannya tidak terukur (pakai --build-image dengan Docker aktif).")));
+        if (manifest.RequiresInstalledDotnetRuntime) warnings.Add(L.T("The target MUST have a matching .NET Runtime installed; this is not an artifact for a clean machine.", "Target HARUS memasang .NET Runtime yang cocok; ini bukan artefak untuk mesin bersih."));
 
         string runtimeNote = manifest.DeploymentMode switch
         {
-            "native-aot" => "tanpa .NET Runtime/CoreCLR/JIT; dependensi OS native bisa tetap ada",
-            "self-contained" => "CoreCLR + JIT dibundel; tidak perlu memasang .NET Runtime",
-            _ => "butuh .NET Runtime terpasang di target",
+            "native-aot" => L.T("no .NET Runtime/CoreCLR/JIT; native OS dependencies may remain", "tanpa .NET Runtime/CoreCLR/JIT; dependensi OS native bisa tetap ada"),
+            "self-contained" => L.T("CoreCLR + JIT bundled; no .NET Runtime needs to be installed", "CoreCLR + JIT dibundel; tidak perlu memasang .NET Runtime"),
+            _ => L.T("needs a .NET Runtime installed on the target", "butuh .NET Runtime terpasang di target"),
         };
 
         _console.Plain("");
@@ -391,7 +395,7 @@ public sealed class PublishRunner
                 MainExecutableBytes = summary.MainExecutable,
                 RecordedAtUtc = manifest.CreatedAtUtc,
             });
-            _console.Info($"Baseline ukuran disimpan: {baselinePath}");
+            _console.Info(L.T($"Size baseline saved: {baselinePath}", $"Baseline ukuran disimpan: {baselinePath}"));
         }
     }
 }

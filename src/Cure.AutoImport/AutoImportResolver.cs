@@ -38,13 +38,13 @@ public static class AutoImportResolver
         {
             if (!SyntaxFacts.IsValidIdentifier(name))
             {
-                diagnostics.Add(new(LaiIds.UnknownQualifier, LaiSeverity.Error, $"Qualifier '{name}' bukan pengenal C# yang sah."));
+                diagnostics.Add(new(LaiIds.UnknownQualifier, LaiSeverity.Error, $"Qualifier '{name}' is not a valid C# identifier."));
                 continue;
             }
             if (original.GlobalNamespace.GetMembers(name).Any())
             {
                 diagnostics.Add(new(LaiIds.WouldChangeBinding, LaiSeverity.Error,
-                    $"Qualifier '{name}' bertabrakan dengan simbol '{name}' yang sudah ada; alias itu akan mengubah makna kode yang sudah terkompilasi. Pilih nama qualifier lain."));
+                    $"Qualifier '{name}' collides with an existing symbol '{name}'; the alias would change the meaning of code that already compiles. Choose another qualifier name."));
                 continue;
             }
             var metadataName = target.StartsWith("global::", StringComparison.Ordinal) ? target["global::".Length..] : target;
@@ -52,7 +52,7 @@ public static class AutoImportResolver
             if (types.Count > 1)
             {
                 diagnostics.Add(new(LaiIds.QualifierMultiple, LaiSeverity.Error,
-                    $"Qualifier '{name}' menunjuk '{metadataName}' yang ada di {types.Count} assembly: {string.Join(", ", types.Select(t => t.ContainingAssembly.Name).OrderBy(n => n, StringComparer.Ordinal))}."));
+                    $"Qualifier '{name}' points at '{metadataName}', which exists in {types.Count} assemblies: {string.Join(", ", types.Select(t => t.ContainingAssembly.Name).OrderBy(n => n, StringComparer.Ordinal))}."));
                 continue;
             }
             if (types.Count == 1)
@@ -66,7 +66,7 @@ public static class AutoImportResolver
                 continue;
             }
             diagnostics.Add(new(LaiIds.UnknownQualifier, LaiSeverity.Error,
-                $"Qualifier '{name}' menunjuk '{metadataName}', yang bukan tipe atau namespace di referensi proyek. Qualifier harus dipetakan ke asal simbol C#, bukan ke ID paket NuGet."));
+                $"Qualifier '{name}' points at '{metadataName}', which is not a type or namespace in the project references. A qualifier must map to the origin of a C# symbol, not to a NuGet package ID."));
         }
         aliasLines.Sort(StringComparer.Ordinal);
 
@@ -131,13 +131,13 @@ public static class AutoImportResolver
                 {
                     candidates.Sort(StringComparer.Ordinal);
                     pending.Add(new(LaiIds.Ambiguous, LaiSeverity.Error,
-                        $"'{name}' ambigu: {candidates.Count} kandidat sah ({string.Join("; ", candidates.Select(c => c + "." + name))}). Tulis qualifier eksplisit, misalnya '{candidates[0]}.{name}', atau petakan qualifier di cure.json.",
+                        $"'{name}' is ambiguous: {candidates.Count} valid candidates ({string.Join("; ", candidates.Select(c => c + "." + name))}). Write an explicit qualifier, for example '{candidates[0]}.{name}', or map a qualifier in cure.json.",
                         file, line, col));
                 }
                 else if (index.Knows(name))
                 {
                     pending.Add(new(LaiIds.NoCandidate, LaiSeverity.Error,
-                        $"Tidak ada kandidat '{name}' yang cocok dengan pemanggilan ini (argumen, jenis simbol, atau aksesibilitas tidak sesuai). Tulis nama lengkapnya atau periksa argumen.",
+                        $"No candidate '{name}' matches this call (the arguments, symbol kind, or accessibility do not fit). Write the full name or check the arguments.",
                         file, line, col));
                 }
                 // Nama yang sama sekali tidak dikenal indeks dibiarkan untuk kompiler C# (CS0103/CS0246).
@@ -164,12 +164,12 @@ public static class AutoImportResolver
             if (actual != origin)
             {
                 diagnostics.Add(new(LaiIds.Ambiguous, LaiSeverity.Error,
-                    $"'{name}' tidak terikat tunggal ke '{origin}' setelah impor digabung (C# melihat: {actual ?? "ambigu atau tidak terikat"}). Tulis qualifier eksplisit.",
+                    $"'{name}' does not bind uniquely to '{origin}' once the imports are combined (C# sees: {actual ?? "ambiguous or unbound"}). Write an explicit qualifier.",
                     span.Path, line, col));
                 continue;
             }
             imports.Add(new ResolvedImport(name, span.Path, line, origin));
-            diagnostics.Add(new(LaiIds.Resolved, LaiSeverity.Hidden, $"'{name}' diimpor dari {origin}.", span.Path, line, col));
+            diagnostics.Add(new(LaiIds.Resolved, LaiSeverity.Hidden, $"'{name}' imported from {origin}.", span.Path, line, col));
         }
 
         // Tidak ada ikatan lama yang boleh berubah makna (LAI-004, LAI0006).
@@ -179,7 +179,7 @@ public static class AutoImportResolver
             if (after == before) continue;
             var span = node.GetLocation().GetLineSpan();
             diagnostics.Add(new(LaiIds.WouldChangeBinding, LaiSeverity.Error,
-                $"Impor otomatis akan mengubah ikatan '{node.Identifier.ValueText}' yang sudah sah (sebelum: {before}; sesudah: {after ?? "ambigu"}). Tidak ada yang ditulis.",
+                $"Automatic import would change the binding of '{node.Identifier.ValueText}', which is already valid (before: {before}; after: {after ?? "ambiguous"}). Nothing was written.",
                 span.Path, span.StartLinePosition.Line + 1, span.StartLinePosition.Character + 1));
         }
 
@@ -208,7 +208,7 @@ public static class AutoImportResolver
     {
         var sb = new StringBuilder();
         sb.Append("// <auto-generated/>\n");
-        sb.Append("// Dihasilkan oleh Cure.AutoImport. Jangan disunting; ubah cure.json atau sumbernya.\n");
+        sb.Append("// Generated by Cure.AutoImport. Do not edit; change cure.json or the source instead.\n");
         foreach (var ns in namespaceImports) sb.Append("global using ").Append(ns).Append(";\n");
         foreach (var type in staticImports) sb.Append("global using static ").Append(type).Append(";\n");
         foreach (var alias in aliasLines) sb.Append(alias).Append('\n');
@@ -299,7 +299,7 @@ internal sealed class CandidateIndex
                 if (ns is null)
                 {
                     diagnostics.Add(new(LaiIds.UnknownQualifier, LaiSeverity.Error,
-                        $"Sumber auto-import '{source}' bukan tipe atau namespace di referensi proyek."));
+                        $"Auto-import source '{source}' is not a type or namespace in the project references."));
                     continue;
                 }
                 foreach (var type in ns.GetTypeMembers()) index.AddType(type, compilation, explicitSource: false);

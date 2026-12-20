@@ -12,7 +12,7 @@ public static class CureChannel
     public static Channel<T> CreateBounded<T>(int capacity, BoundedChannelFullMode fullMode = BoundedChannelFullMode.Wait,
         bool singleReader = false, bool singleWriter = false)
     {
-        if (capacity <= 0) throw new ArgumentOutOfRangeException(nameof(capacity), "Kapasitas harus positif.");
+        if (capacity <= 0) throw new ArgumentOutOfRangeException(nameof(capacity), "Capacity must be positive.");
         return Channel.CreateBounded<T>(new BoundedChannelOptions(capacity)
         {
             FullMode = fullMode,
@@ -25,7 +25,7 @@ public static class CureChannel
     public static Channel<T> CreateUnbounded<T>(string justification)
     {
         if (string.IsNullOrWhiteSpace(justification))
-            throw new ArgumentException("Kanal tak berbatas butuh alasan tertulis: jelaskan mengapa produsen tidak bisa melampaui konsumen.", nameof(justification));
+            throw new ArgumentException("An unbounded channel needs a written reason: explain why producers cannot outrun consumers.", nameof(justification));
         return Channel.CreateUnbounded<T>();
     }
 }

@@ -1,0 +1,22 @@
+{
+  "displayName": ".NET Cure (eksperimental)",
+  "description": "Perintah cure, diagnostik di panel Problems, pemilih target, dan laporan publish untuk proyek .NET Cure.",
+  "cmd.new": "Proyek baru…",
+  "cmd.build": "Build",
+  "cmd.test": "Test",
+  "cmd.dev": "Dev (jalankan aplikasi)",
+  "cmd.diagnostics": "Diagnostics (profil strict)",
+  "cmd.publish": "Publish",
+  "cmd.smoke": "Smoke (uji hasil publish)",
+  "cmd.doctor": "Doctor",
+  "cmd.selectTarget": "Pilih target (RID)…",
+  "cmd.selectMode": "Pilih mode deploy…",
+  "cmd.selectProject": "Pilih proyek…",
+  "cmd.showReport": "Tampilkan laporan publish",
+  "cfg.path": "Perintah atau jalur lengkap ke executable cure.",
+  "cfg.target": "RID target untuk publish, misalnya win-x64 atau linux-x64. Kosong = ditanya saat publish.",
+  "cfg.mode": "Mode deploy untuk publish.",
+  "cfg.allowFallback": "Tambahkan --allow-fallback self-contained saat publish. Mati secara bawaan: mode tidak pernah turun diam-diam.",
+  "cfg.language": "Bahasa pesan extension dan CLI cure yang dijalankannya. \"auto\" mengikuti bahasa tampilan VS Code (Indonesia bila VS Code berbahasa Indonesia, selain itu Inggris).",
+  "task.command": "Subperintah cure."
+}

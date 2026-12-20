@@ -1,18 +1,18 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "Konfigurasi proyek .NET Cure",
+  "title": ".NET Cure project configuration",
   "type": "object",
   "properties": {
     "autoImport": {
       "type": "object",
-      "description": "AutoImport: mengimpor anggota statis dari dependensi tanpa menulis using. Resolusinya saat build, hasilnya ikatan statis.",
+      "description": "AutoImport: imports static members from dependencies without writing using. It resolves at build time and the result is a static binding.",
       "properties": {
-        "enabled": { "type": "boolean", "description": "Aktifkan AutoImport untuk proyek ini." },
-        "mode": { "type": "string", "description": "Mode resolusi. 0.1 hanya mengenal \"strict\": nama yang ambigu menggagalkan build (LAI0002)." },
-        "sources": { "type": "array", "items": { "type": "string" }, "description": "Batasi kandidat ke daftar ini. Kosong = semua dependensi proyek." },
+        "enabled": { "type": "boolean", "description": "Turn on AutoImport for this project." },
+        "mode": { "type": "string", "description": "Resolution mode. 0.1 only knows \"strict\": an ambiguous name fails the build (LAI0002)." },
+        "sources": { "type": "array", "items": { "type": "string" }, "description": "Limit the candidates to this list. Empty = every project dependency." },
         "qualifiers": {
           "type": "object",
-          "description": "Alias eksplisit untuk nama yang ambigu, misalnya { \"Dep1\": \"Company.Dep1.ListOperations\" }.",
+          "description": "Explicit aliases for ambiguous names, for example { \"Dep1\": \"Company.Dep1.ListOperations\" }.",
           "additionalProperties": { "type": "string" }
         }
       }

@@ -28,7 +28,7 @@ app.MapGet("/dashboard/{userId:int}", async (int userId, CancellationToken ct) =
 // Buffer sewaan dengan panjang logis: tidak ada alokasi array per permintaan.
 app.MapGet("/checksum/{size:int}", (int size) =>
 {
-    if (size is < 1 or > 1_048_576) return Results.BadRequest(new Message("size harus antara 1 dan 1048576"));
+    if (size is < 1 or > 1_048_576) return Results.BadRequest(new Message("size must be between 1 and 1048576"));
     using var buffer = MemoryBuffer.Rent(size);
     buffer.Span.Fill(0x5A);
     return Results.Ok(new Checksum(size, Convert.ToHexString(SHA256.HashData(buffer.Span))));

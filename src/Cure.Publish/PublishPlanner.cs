@@ -59,8 +59,8 @@ public static class PublishPlanner
 
     public static string DescribeTrimming(PublishRequest r, DeploymentMode mode) => mode switch
     {
-        DeploymentMode.NativeAot => "full (melekat pada NativeAOT; dijaga gerbang nol-peringatan)",
-        DeploymentMode.SelfContained when r.Trim => "full (PublishTrimmed, diminta eksplisit)",
+        DeploymentMode.NativeAot => "full (inherent to NativeAOT; guarded by the zero-warning gate)",
+        DeploymentMode.SelfContained when r.Trim => "full (PublishTrimmed, explicitly requested)",
         _ => "disabled",
     };
 }

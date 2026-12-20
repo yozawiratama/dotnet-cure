@@ -66,7 +66,7 @@ public static class ProcessRunner
         }
         catch (Exception ex) when (ex is Win32Exception or FileNotFoundException or DirectoryNotFoundException)
         {
-            return new ProcessResult(NotStartedExitCode, new[] { $"tidak bisa menjalankan '{fileName}': {ex.Message}" }, Started: false);
+            return new ProcessResult(NotStartedExitCode, new[] { $"could not start '{fileName}': {ex.Message}" }, Started: false);
         }
 
         process.BeginOutputReadLine();

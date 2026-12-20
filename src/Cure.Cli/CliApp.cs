@@ -26,7 +26,7 @@ public static class CliApp
 
         if (version && args.Count == 0)
         {
-            console.Plain($"{ProductInfo.CommandName} {ProductInfo.Version} ({ProductInfo.ProductName}, eksperimental)");
+            console.Plain($"{ProductInfo.CommandName} {ProductInfo.Version} ({ProductInfo.ProductName}, {L.T("experimental", "eksperimental")})");
             return ExitCodes.Ok;
         }
         if (args.Count == 0)
@@ -44,8 +44,7 @@ public static class CliApp
                 console.Plain(text);
                 return ExitCodes.Ok;
             }
-            console.Error($"Perintah tidak dikenal: '{command}'.", $"lihat daftar perintah dengan '{ProductInfo.CommandName} --help'.");
-            return ExitCodes.Usage;
+            return Unknown(command, console);
         }
 
         try
@@ -67,14 +66,16 @@ public static class CliApp
         }
         catch (OperationCanceledException)
         {
-            console.Error("Dibatalkan.");
+            console.Error(L.T("Cancelled.", "Dibatalkan."));
             return 130;
         }
     }
 
     private static int Unknown(string command, CureConsole console)
     {
-        console.Error($"Perintah tidak dikenal: '{command}'.", $"lihat daftar perintah dengan '{ProductInfo.CommandName} --help'.");
+        console.Error(
+            L.T($"Unknown command: '{command}'.", $"Perintah tidak dikenal: '{command}'."),
+            L.T($"list the commands with '{ProductInfo.CommandName} --help'.", $"lihat daftar perintah dengan '{ProductInfo.CommandName} --help'."));
         return ExitCodes.Usage;
     }
 
@@ -84,7 +85,7 @@ public static class CliApp
     {
         var reader = ArgReader.Parse(args, values, flags, forwardUnknown, out var error);
         if (reader is null)
-            console.Error(error!, $"lihat '{ProductInfo.CommandName} {command} --help'.");
+            console.Error(error!, L.T($"see '{ProductInfo.CommandName} {command} --help'.", $"lihat '{ProductInfo.CommandName} {command} --help'."));
         return reader;
     }
 
@@ -96,7 +97,9 @@ public static class CliApp
             if (Directory.Exists(explicitPath))
                 return SingleProjectIn(explicitPath, console);
             if (File.Exists(explicitPath)) return Path.GetFullPath(explicitPath);
-            console.Error($"Proyek tidak ditemukan: {explicitPath}", "periksa jalur pada --project.");
+            console.Error(
+                L.T($"Project not found: {explicitPath}", $"Proyek tidak ditemukan: {explicitPath}"),
+                L.T("check the path given to --project.", "periksa jalur pada --project."));
             return null;
         }
         return SingleProjectIn(Directory.GetCurrentDirectory(), console);
@@ -107,9 +110,13 @@ public static class CliApp
         var projects = Directory.GetFiles(directory, "*.csproj");
         if (projects.Length == 1) return Path.GetFullPath(projects[0]);
         if (projects.Length == 0)
-            console.Error($"Tidak ada berkas .csproj di {directory}.", "jalankan dari folder proyek atau berikan --project <jalur>.");
+            console.Error(
+                L.T($"No .csproj file in {directory}.", $"Tidak ada berkas .csproj di {directory}."),
+                L.T("run from the project folder or pass --project <path>.", "jalankan dari folder proyek atau berikan --project <jalur>."));
         else
-            console.Error($"Ada {projects.Length} berkas .csproj di {directory}.", "pilih satu dengan --project <jalur>.");
+            console.Error(
+                L.T($"There are {projects.Length} .csproj files in {directory}.", $"Ada {projects.Length} berkas .csproj di {directory}."),
+                L.T("pick one with --project <path>.", "pilih satu dengan --project <jalur>."));
         return null;
     }
 }
@@ -118,7 +125,39 @@ internal static class HelpText
 {
     private const string C = ProductInfo.CommandName;
 
-    public const string General = $"""
+    public static string General => L.T(GeneralEn, GeneralId);
+
+    public static IReadOnlyDictionary<string, string> Commands => L.Indonesian ? CommandsId : CommandsEn;
+
+    private const string GeneralEn = $"""
+        {ProductInfo.ProductName} (experimental) - a native-first .NET workflow
+
+        Usage: {C} <command> [options]
+
+        Commands:
+          new <api|worker|console> <name>   Create a new project that builds right away
+          dev                               Run the application (dotnet run)
+          build                             Build the project (dotnet build)
+          test                              Run the tests (dotnet test)
+          publish --target <rid>            Native-first publish with a manifest and a size report
+          smoke --publish-dir <dir>         Smoke-test the published output in the target environment
+          doctor                            Check the SDK, the native toolchain, and the environment
+          diagnostics                       Build with the strict profile and summarise the findings
+          benchmark                         Run the benchmark project
+          autoimport resolve --rsp <file>   Resolve automatic imports (called by the build)
+
+        Global options:
+          --help, -h       Help (also per command: {C} publish --help)
+          --verbose, -v    Show the SDK commands being run
+          --version        Version
+
+        Environment:
+          CURE_LANG=id     Messages in Indonesian (default: English)
+
+        Plain 'dotnet' commands keep working on the generated projects.
+        """;
+
+    private const string GeneralId = $"""
         {ProductInfo.ProductName} (eksperimental) - alur kerja .NET yang native-first
 
         Pemakaian: {C} <perintah> [opsi]
@@ -140,10 +179,95 @@ internal static class HelpText
           --verbose, -v    Tampilkan perintah SDK yang dijalankan
           --version        Versi
 
+        Lingkungan:
+          CURE_LANG=id     Pesan dalam bahasa Indonesia (default: Inggris)
+
         Perintah 'dotnet' biasa tetap bekerja pada proyek yang dihasilkan.
         """;
 
-    public static readonly Dictionary<string, string> Commands = new(StringComparer.Ordinal)
+    private static readonly Dictionary<string, string> CommandsEn = new(StringComparer.Ordinal)
+    {
+        ["new"] = $"""
+            {C} new <api|worker|console> <name> [--output <dir>] [--autoimport]
+
+            Creates a new project in the folder <name> (or --output). The destination must be empty or absent.
+              --autoimport   Turn on Cure.AutoImport for the project (opt-in).
+            """,
+        ["dev"] = $"""
+            {C} dev [--project <csproj>] [dotnet run options] [-- application arguments]
+
+            Runs the application with 'dotnet run'. The application's exit code is passed through unchanged.
+            """,
+        ["build"] = $"""
+            {C} build [--project <csproj|sln>] [dotnet build options]
+
+            Builds with 'dotnet build'. The SDK's output and exit code are passed through.
+            """,
+        ["test"] = $"""
+            {C} test [--project <csproj|sln>] [dotnet test options]
+
+            Runs the test project with 'dotnet test'.
+            """,
+        ["publish"] = $"""
+            {C} publish --target <rid> [options]
+
+            Independent axes (an explicit option wins over --profile):
+              --mode <native|self-contained|framework-dependent>   default: native
+              --quality <dev|production|strict>                    default: production
+              --opt <size|balanced|speed>                          default: balanced
+              --package <dir|single-file|container>                default: dir
+              --profile <name>   bundles: lean-production, lean-native, lean-self-contained,
+                                 lean-framework-dependent, lean-dev, lean-strict
+
+            Other:
+              --target <rid>              REQUIRED. Examples: linux-x64, linux-arm64, win-x64, linux-musl-x64
+              --allow-fallback self-contained
+                                          Allow dropping to self-contained when NativeAOT is not possible.
+                                          Without it the publish FAILS; the mode never drops silently.
+              --ready-to-run              Startup optimisation for CoreCLR modes (not NativeAOT)
+              --trim                      Full trimming for self-contained (an explicit decision)
+              --invariant-globalization   Drop ICU data (changes culture behaviour; opt-in)
+              --build-image               Build the container image with docker and measure its size
+              --save-baseline             Save this build's size as the comparison baseline
+              --project <csproj>          default: the only .csproj in the working folder
+              --output <dir>              default: artifacts/publish/<rid>/<mode>
+
+            Exit codes: 0 success, 3 not AOT-compatible, 4 unsupported target,
+                        5 native toolchain missing, 6 build failed.
+            """,
+        ["smoke"] = $"""
+            {C} smoke --publish-dir <dir> [--timeout <seconds>] [-- application arguments]
+
+            Runs the published executable in the target environment (Docker, WSL, or the host)
+            with the '--smoke' argument, then records the result in the manifest.
+            'passed-clean' is only given when the environment is proven to have no .NET.
+            """,
+        ["doctor"] = $"""
+            {C} doctor [--project <csproj>]
+
+            Checks the SDK, the global.json pin, the target framework, the native toolchain, WSL, and Docker.
+            Exit code 1 when something is blocking.
+            """,
+        ["diagnostics"] = $"""
+            {C} diagnostics [--project <csproj|sln>]
+
+            Builds with the strict quality profile, summarises the findings per category
+            (security, correctness, compatibility, performance), and audits the dependencies.
+            """,
+        ["benchmark"] = $"""
+            {C} benchmark [--project <csproj>] [-- BenchmarkDotNet arguments]
+
+            Runs the benchmark project in the Release configuration.
+            """,
+        ["autoimport"] = $"""
+            {C} autoimport resolve --rsp <file>
+
+            Called by the Cure.AutoImport build target. Produces valid C# imports
+            or stops with an LAI diagnostic when a name is ambiguous.
+            """,
+    };
+
+    private static readonly Dictionary<string, string> CommandsId = new(StringComparer.Ordinal)
     {
         ["new"] = $"""
             {C} new <api|worker|console> <nama> [--output <dir>] [--autoimport]

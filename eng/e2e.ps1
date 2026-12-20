@@ -28,6 +28,11 @@ Push-Location $WorkDir
 try {
     # --- CLI dasar -------------------------------------------------------------------------
     $r = Cure --version;        Check "CLI: --version" ($r.Code -eq 0 -and $r.Out -match "0\.1\.0")
+$r = Cure --version;        Check "bahasa: Inggris adalah default" ($r.Out -match "experimental" -and $r.Out -notmatch "eksperimental")
+$env:CURE_LANG = "id"
+$r = Cure --version;        $h = Cure frobnicate
+Remove-Item Env:CURE_LANG
+Check "bahasa: CURE_LANG=id memberi pesan Indonesia" ($r.Out -match "eksperimental" -and $h.Out -match "langkah berikutnya")
     $r = Cure frobnicate;       Check "CLI: perintah tak dikenal = exit 2" ($r.Code -eq 2)
     $r = Cure doctor;           Check "doctor: jalan dan melapor SDK" ($r.Code -eq 0 -and $r.Out -match "\.NET SDK")
 
@@ -88,7 +93,7 @@ try {
     Check "artefak yang ditolak tidak tertinggal" (-not (Test-Path "artifacts\publish\win-x64\native-aot") -and -not (Test-Path "artifacts\publish\win-x64\native-aot.staging"))
     $r = Cure publish --target win-x64 --allow-fallback self-contained
     $m = Get-Content "artifacts\publish\win-x64\native-aot\cure-publish.json" -Raw | ConvertFrom-Json
-    Check "fallback hanya eksplisit, tercatat di manifest" ($r.Code -eq 0 -and $r.Out -match "FALLBACK EKSPLISIT" -and $m.deploymentMode -eq "self-contained" -and $m.requestedDeploymentMode -eq "native-aot" -and $m.requiresCoreClr -eq $true)
+    Check "fallback hanya eksplisit, tercatat di manifest" ($r.Code -eq 0 -and $r.Out -match "EXPLICIT FALLBACK" -and $m.deploymentMode -eq "self-contained" -and $m.requestedDeploymentMode -eq "native-aot" -and $m.requiresCoreClr -eq $true)
     $r = Cure publish --target win-x64 --allow-fallback framework-dependent
     Check "framework-dependent bukan fallback yang sah = exit 2" ($r.Code -eq 2)
     Pop-Location
@@ -121,7 +126,8 @@ try {
     Check "AutoImport: berkas hasil hanya di obj, bukan di folder sumber" (-not (Test-Path CureAutoImports.g.cs) -and -not (Test-Path cure-autoimport.rsp))
     Check "AutoImport A: satu kandidat terimpor" ($r.Code -eq 0 -and $gen -and ((Get-Content $gen.FullName -Raw) -match "global using static global::Company\.Dep1\.ListOperations;"))
     Check "AutoImport A: program jalan" ((dotnet bin\Debug\net10.0\DemoAuto.dll | Out-String) -match "hasil: 1")
-    $plain = dotnet build -nologo -v q 2>&1 | Out-String
+    # Nama CLI yang pasti tidak ada: uji ini tidak boleh bergantung pada apakah cure terpasang global.
+    $plain = dotnet build -nologo -v q -p:CureCliCommand=cure-tidak-terpasang 2>&1 | Out-String
     Check "AutoImport: 'dotnet build' tanpa CLI gagal jelas (LAI9001)" ($LASTEXITCODE -ne 0 -and $plain -match "LAI9001")
     Set-Content DemoAuto.csproj $proj.Replace('</Project>', '  <ItemGroup><ProjectReference Include="..\Lib1\Lib1.csproj" /><ProjectReference Include="..\Lib2\Lib2.csproj" /></ItemGroup>' + "`n</Project>")
     $r = Cure build

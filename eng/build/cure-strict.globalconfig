@@ -1,8 +1,8 @@
 is_global = true
 global_level = -1
 
-# Profil strict: kebijakan proyek berjaminan tinggi.
-# Suppression harus sempit, beralasan, dan terlihat di CI; suppression bukan perbaikan.
+# Strict profile: the policy for high-assurance projects.
+# A suppression must be narrow, justified, and visible in CI; a suppression is not a fix.
 
 dotnet_diagnostic.CS4014.severity = error
 dotnet_diagnostic.CA2012.severity = error
@@ -14,5 +14,5 @@ dotnet_diagnostic.CURE1003.severity = error
 dotnet_diagnostic.CURE2001.severity = error
 dotnet_diagnostic.CURE3001.severity = error
 
-# Heuristik performa tetap saran: tidak setiap alokasi adalah kegagalan build.
+# Performance heuristics stay suggestions: not every allocation is a build failure.
 dotnet_analyzer_diagnostic.category-Performance.severity = suggestion

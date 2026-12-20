@@ -1,7 +1,7 @@
 {
   "name": "dotnet-cure",
-  "displayName": ".NET Cure (eksperimental)",
-  "description": "Perintah cure, diagnostik di panel Problems, pemilih target, dan laporan publish untuk proyek .NET Cure.",
+  "displayName": "%displayName%",
+  "description": "%description%",
   "version": "0.1.0",
   "publisher": "cure-experimental",
   "license": "UNLICENSED",
@@ -15,18 +15,18 @@
   ],
   "contributes": {
     "commands": [
-      { "command": "cure.new", "title": "Proyek baru…", "category": "Cure" },
-      { "command": "cure.build", "title": "Build", "category": "Cure" },
-      { "command": "cure.test", "title": "Test", "category": "Cure" },
-      { "command": "cure.dev", "title": "Dev (jalankan aplikasi)", "category": "Cure" },
-      { "command": "cure.diagnostics", "title": "Diagnostics (profil strict)", "category": "Cure" },
-      { "command": "cure.publish", "title": "Publish", "category": "Cure" },
-      { "command": "cure.smoke", "title": "Smoke (uji hasil publish)", "category": "Cure" },
-      { "command": "cure.doctor", "title": "Doctor", "category": "Cure" },
-      { "command": "cure.selectTarget", "title": "Pilih target (RID)…", "category": "Cure" },
-      { "command": "cure.selectMode", "title": "Pilih mode deploy…", "category": "Cure" },
-      { "command": "cure.selectProject", "title": "Pilih proyek…", "category": "Cure" },
-      { "command": "cure.showReport", "title": "Tampilkan laporan publish", "category": "Cure" }
+      { "command": "cure.new", "title": "%cmd.new%", "category": "Cure" },
+      { "command": "cure.build", "title": "%cmd.build%", "category": "Cure" },
+      { "command": "cure.test", "title": "%cmd.test%", "category": "Cure" },
+      { "command": "cure.dev", "title": "%cmd.dev%", "category": "Cure" },
+      { "command": "cure.diagnostics", "title": "%cmd.diagnostics%", "category": "Cure" },
+      { "command": "cure.publish", "title": "%cmd.publish%", "category": "Cure" },
+      { "command": "cure.smoke", "title": "%cmd.smoke%", "category": "Cure" },
+      { "command": "cure.doctor", "title": "%cmd.doctor%", "category": "Cure" },
+      { "command": "cure.selectTarget", "title": "%cmd.selectTarget%", "category": "Cure" },
+      { "command": "cure.selectMode", "title": "%cmd.selectMode%", "category": "Cure" },
+      { "command": "cure.selectProject", "title": "%cmd.selectProject%", "category": "Cure" },
+      { "command": "cure.showReport", "title": "%cmd.showReport%", "category": "Cure" }
     ],
     "menus": {
       "explorer/context": [
@@ -39,28 +39,34 @@
         "cure.path": {
           "type": "string",
           "default": "cure",
-          "description": "Perintah atau jalur lengkap ke executable cure."
+          "description": "%cfg.path%"
         },
         "cure.target": {
           "type": "string",
           "default": "",
-          "description": "RID target untuk publish, misalnya win-x64 atau linux-x64. Kosong = ditanya saat publish."
+          "description": "%cfg.target%"
         },
         "cure.mode": {
           "type": "string",
           "enum": ["native", "self-contained", "framework-dependent"],
           "default": "native",
-          "description": "Mode deploy untuk publish."
+          "description": "%cfg.mode%"
         },
         "cure.allowFallback": {
           "type": "boolean",
           "default": false,
-          "description": "Tambahkan --allow-fallback self-contained saat publish. Mati secara bawaan: mode tidak pernah turun diam-diam."
+          "description": "%cfg.allowFallback%"
+        },
+        "cure.language": {
+          "type": "string",
+          "enum": ["auto", "en", "id"],
+          "default": "auto",
+          "description": "%cfg.language%"
         }
       }
     },
     "taskDefinitions": [
-      { "type": "cure", "required": ["command"], "properties": { "command": { "type": "string", "description": "Subperintah cure." } } }
+      { "type": "cure", "required": ["command"], "properties": { "command": { "type": "string", "description": "%task.command%" } } }
     ],
     "problemMatchers": [
       {

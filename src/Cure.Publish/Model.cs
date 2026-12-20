@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Cure.Core;
 
 namespace Cure.Publish;
 
@@ -73,13 +74,13 @@ public sealed record TargetInfo(string Rid, string Os, string Architecture, stri
         }
         else
         {
-            error = $"RID '{rid}' tidak dikenal. Contoh yang sah: linux-x64, linux-arm64, win-x64, linux-musl-x64.";
+            error = L.T($"Unknown RID '{rid}'. Valid examples: linux-x64, linux-arm64, win-x64, linux-musl-x64.", $"RID '{rid}' tidak dikenal. Contoh yang sah: linux-x64, linux-arm64, win-x64, linux-musl-x64.");
             return false;
         }
 
         if (os is not ("linux" or "win" or "osx") || !Architectures.Contains(arch))
         {
-            error = $"RID '{rid}' tidak dikenal (OS '{os}', arsitektur '{arch}').";
+            error = L.T($"Unknown RID '{rid}' (OS '{os}', architecture '{arch}').", $"RID '{rid}' tidak dikenal (OS '{os}', arsitektur '{arch}').");
             return false;
         }
 
@@ -186,16 +187,16 @@ public static class NativeToolchain
         if (host.Os != target.Os)
         {
             string hint = target.Os == "linux" && host.Os == "win"
-                ? "jalankan publish yang sama di dalam WSL atau CI Linux, atau pilih --mode self-contained (CoreCLR bisa dipublish lintas OS)."
-                : $"jalankan publish di host {target.Os}, atau pilih --mode self-contained.";
+                ? L.T("run the same publish inside WSL or on Linux CI, or choose --mode self-contained (CoreCLR can be published across operating systems).", "jalankan publish yang sama di dalam WSL atau CI Linux, atau pilih --mode self-contained (CoreCLR bisa dipublish lintas OS).")
+                : L.T($"run the publish on a {target.Os} host, or choose --mode self-contained.", $"jalankan publish di host {target.Os}, atau pilih --mode self-contained.");
             return new ToolchainCheck(false,
-                $"NativeAOT tidak mendukung kompilasi lintas OS: host '{host.Rid}' tidak bisa menghasilkan target '{target.Rid}'.",
+                L.T($"NativeAOT does not support compiling across operating systems: host '{host.Rid}' cannot produce target '{target.Rid}'.", $"NativeAOT tidak mendukung kompilasi lintas OS: host '{host.Rid}' tidak bisa menghasilkan target '{target.Rid}'."),
                 hint, warnings);
         }
         if (host.Architecture != target.Architecture)
-            warnings.Add($"Target {target.Rid} berbeda arsitektur dari host {host.Rid}: butuh toolchain lintas-arsitektur (linker + sysroot target).");
+            warnings.Add(L.T($"Target {target.Rid} has a different architecture from host {host.Rid}: a cross-architecture toolchain is needed (linker + target sysroot).", $"Target {target.Rid} berbeda arsitektur dari host {host.Rid}: butuh toolchain lintas-arsitektur (linker + sysroot target)."));
         if (host.Os == "linux" && host.Libc != target.Libc)
-            warnings.Add($"Target memakai {target.Libc} sedangkan host {host.Libc}: butuh toolchain dan pustaka {target.Libc}.");
+            warnings.Add(L.T($"The target uses {target.Libc} while the host uses {host.Libc}: a {target.Libc} toolchain and libraries are needed.", $"Target memakai {target.Libc} sedangkan host {host.Libc}: butuh toolchain dan pustaka {target.Libc}."));
         return new ToolchainCheck(true, null, null, warnings);
     }
 }

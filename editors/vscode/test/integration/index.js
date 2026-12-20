@@ -70,25 +70,25 @@ async function run() {
 
       // Bad.cs masih ada: profil production menjadikan CURE1002 error, jadi publish harus gagal jelas.
       const rejected = await vscode.commands.executeCommand('cure.publish');
-      check('Cure: Publish dengan kode salah = gagal (kode 6), pesan error tampil', rejected === 6 && shown.error.some(m => m.includes('build gagal')),
+      check('Cure: Publish dengan kode salah = gagal (kode 6), pesan error tampil', rejected === 6 && shown.error.some(m => m.includes('build failed')),
         `kode ${rejected}; ${shown.error.join(' | ')}`);
 
       fs.unlinkSync(path.join(dir, 'Bad.cs'));
       const before = Date.now();
-      answers.info = 'Laporan';
+      answers.info = 'Report';
       const published = await vscode.commands.executeCommand('cure.publish');
       await new Promise(r => setTimeout(r, 800));
       const manifest = path.join(dir, 'artifacts', 'publish', 'win-x64', 'native-aot', 'cure-publish.json');
       check('Cure: Publish berhasil (kode 0) dan menulis manifest baru', published === 0 && fs.existsSync(manifest) && fs.statSync(manifest).mtimeMs >= before - 1000,
         `kode ${published}`);
-      check('Publish: notifikasi sukses menawarkan Laporan/Smoke', shown.info.some(m => m.includes('berhasil')), shown.info.join(' | '));
+      check('Publish: notifikasi sukses menawarkan Laporan/Smoke', shown.info.some(m => m.includes('succeeded')), shown.info.join(' | '));
       const reportTabs = vscode.window.tabGroups.all.flatMap(g => g.tabs).filter(t => t.label.startsWith('Cure: '));
       check('Publish → Laporan: panel laporan terbuka', reportTabs.length >= 2, reportTabs.map(t => t.label).join(' | '));
 
       const name = 'DariMenu';
       const created = path.join(path.dirname(dir), name);
       fs.rmSync(created, { recursive: true, force: true });
-      answers.quickPick = ['console', 'Tidak'];
+      answers.quickPick = ['console', 'No'];
       answers.input = name;
       answers.info = undefined;
       const newDir = await vscode.commands.executeCommand('cure.new');

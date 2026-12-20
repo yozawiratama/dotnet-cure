@@ -55,7 +55,7 @@ public class PublishTests
         var check = NativeToolchain.Check(new HostInfo("win", "x64", null), target!);
 
         Assert.False(check.Ok);
-        Assert.Contains("lintas OS", check.Error);
+        Assert.Contains("across operating systems", check.Error);
         Assert.Contains("WSL", check.NextStep);
     }
 
@@ -209,7 +209,7 @@ public class PublishTests
         var request = PublishCommand.BuildRequest(Array.Empty<string>(), console, projectOverride: "App.csproj");
 
         Assert.Null(request);
-        Assert.Contains("--target wajib", err.ToString());
+        Assert.Contains("--target is required", err.ToString());
     }
 
     [Fact]
@@ -338,9 +338,9 @@ public class SizeTests : IDisposable
         var different = SizeReport.Render(Input(new SizeBaseline { RuntimeIdentifier = "linux-x64", DeploymentMode = "framework-dependent", TotalBytes = 100 }));
 
         Assert.Contains("-10.00%", same);
-        Assert.Contains("terukur", same);
-        Assert.Contains("TIDAK setara", different);
-        Assert.DoesNotContain("%", different.Split("TIDAK setara")[1].Split('\n')[0]);
+        Assert.Contains("measured", same);
+        Assert.Contains("NOT comparable", different);
+        Assert.DoesNotContain("%", different.Split("NOT comparable")[1].Split('\n')[0]);
     }
 }
 
@@ -390,7 +390,7 @@ public class CliTests
 
         Assert.Equal(ExitCodes.Usage, code);
         Assert.Contains("error:", err);
-        Assert.Contains("langkah berikutnya", err);
+        Assert.Contains("next step", err);
     }
 
     [Fact]
@@ -431,12 +431,12 @@ public class CliTests
     }
 
     [Theory]
-    [InlineData("IL2026", "kompatibilitas")]
-    [InlineData("NU1903", "keamanan")]
-    [InlineData("CA1848", "performa")]
-    [InlineData("CS8602", "kebenaran")]
-    [InlineData("CURE1001", "kebenaran")]
-    [InlineData("CURE3001", "kompatibilitas")]
+    [InlineData("IL2026", "compatibility")]
+    [InlineData("NU1903", "security")]
+    [InlineData("CA1848", "performance")]
+    [InlineData("CS8602", "correctness")]
+    [InlineData("CURE1001", "correctness")]
+    [InlineData("CURE3001", "compatibility")]
     public void Findings_are_kept_in_separate_categories(string code, string category)
     {
         Assert.Equal(category, SdkCommands.Categorize(code));
@@ -457,5 +457,32 @@ public class CliTests
         Assert.Contains("warning: b", e.ToString());
         Assert.Contains("error: c", e.ToString());
         Assert.Equal((1, 1), (console.ErrorCount, console.WarningCount));
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData("en", false)]
+    [InlineData("en-US", false)]
+    [InlineData("idaho", false)]
+    [InlineData("id", true)]
+    [InlineData("ID", true)]
+    [InlineData("id-ID", true)]
+    [InlineData("id_ID.UTF-8", true)]
+    public void Language_is_english_unless_indonesian_is_asked_for(string? value, bool indonesian)
+    {
+        Assert.Equal(indonesian, L.Detect(value));
+    }
+
+    [Fact]
+    public async Task Messages_are_english_by_default()
+    {
+        var (_, help, _) = await Run("--help");
+        var (_, _, err) = await Run("publish");
+
+        Assert.Contains("Usage: cure <command>", help);
+        Assert.Contains("CURE_LANG=id", help);
+        Assert.Contains("--target is required", err);
+        Assert.DoesNotContain("wajib", err);
     }
 }

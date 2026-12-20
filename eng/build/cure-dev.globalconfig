@@ -1,7 +1,7 @@
 is_global = true
 global_level = -1
 
-# Profil dev: iterasi cepat. Diagnostik inti saja, tidak ada yang menggagalkan build.
+# Dev profile: fast iteration. Core diagnostics only, nothing fails the build.
 dotnet_diagnostic.CURE1001.severity = warning
 dotnet_diagnostic.CURE1002.severity = warning
 dotnet_diagnostic.CURE1003.severity = suggestion

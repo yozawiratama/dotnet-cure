@@ -198,6 +198,14 @@ public sealed class PublishRunner
     }
 
 
+    /// <summary>
+    /// Terbukti 2026-12-20: biner NativeAOT linux-arm64 berhenti saat start di lingkungan tanpa
+    /// libicu. ICU dimuat saat jalan (dlopen), jadi tidak muncul di daftar ldd.
+    /// </summary>
+    internal const string IcuAssumption =
+        "libicu WAJIB ada di target: tanpa itu aplikasi berhenti saat start. ICU dimuat saat jalan, jadi tidak terlihat di daftar dependensi ldd. "
+        + "Kebutuhan ini hilang dengan --invariant-globalization (perilaku budaya/pengurutan berubah; opt-in).";
+
     private sealed record Attempt(int ExitCode, IReadOnlyList<string> Output, IReadOnlyList<CompatibilityIssue> Issues, IReadOnlyList<string> Arguments);
 
     private async Task<Attempt> PublishOnceAsync(PublishRequest request, DeploymentMode mode, CancellationToken ct)
@@ -284,7 +292,7 @@ public sealed class PublishRunner
             }
             manifest.ExternalAssumptions.Add("Fasilitas OS tetap dibutuhkan: DNS, penyimpanan sertifikat TLS, data zona waktu (dideklarasikan).");
             if (!request.InvariantGlobalization)
-                manifest.ExternalAssumptions.Add("Globalisasi memakai ICU sistem (libicu) bila aplikasi membutuhkannya (dideklarasikan).");
+                manifest.ExternalAssumptions.Add(IcuAssumption);
         }
         else if (target.Os == "win")
         {
@@ -342,6 +350,7 @@ public sealed class PublishRunner
         foreach (var w in manifest.CompatibilityWarnings) warnings.Add($"{w.Code}: {w.Message}");
         if (manifest.ReadyToRun) warnings.Add("ReadyToRun menambah ukuran artefak dan waktu publish dibanding keluaran non-R2R; bandingkan dengan baseline tanpa --ready-to-run (SIZE-009).");
         if (manifest.NativeDependencyDiscovery == "not-available") warnings.Add("Dependensi pustaka native tidak bisa ditemukan otomatis di host ini.");
+        if (manifest.ExternalAssumptions.Contains(IcuAssumption)) warnings.Add("Dependensi OS: " + IcuAssumption);
         if (manifest.SingleFile) warnings.Add("Single-file: aktif. Satu berkas bukan berarti tanpa dependensi eksternal: pustaka OS native dan berkas di samping executable tetap dibutuhkan (DEP-011).");
         if (manifest.Container is { } c)
             warnings.Add($"Kemasan container: base image {c.BaseImage}; .NET Runtime di dalam image: {(c.IncludesDotnetRuntime ? "ya" : "tidak")}; "

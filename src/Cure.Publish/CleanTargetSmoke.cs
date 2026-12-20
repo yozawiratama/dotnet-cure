@@ -48,7 +48,11 @@ public sealed class CleanTargetSmoke
                 _console.Error($"Uji tidak bisa dijalankan: {result.Detail}", "siapkan lingkungan target yang cocok (WSL, Docker, atau mesin target), lalu ulangi.");
                 return ExitCodes.SmokeFailed;
             default:
-                _console.Error($"GAGAL di {result.Environment}: {result.Detail}");
+                if (result.Detail?.Contains("ICU", StringComparison.Ordinal) == true)
+                    _console.Error($"GAGAL di {result.Environment}: lingkungan target tidak punya libicu.",
+                        "pasang libicu di target, atau publish ulang dengan --invariant-globalization.");
+                else
+                    _console.Error($"GAGAL di {result.Environment}: {result.Detail}");
                 return ExitCodes.SmokeFailed;
         }
     }
@@ -136,7 +140,10 @@ public sealed class CleanTargetSmoke
                 return new CleanEnvironmentTest { Status = "not-run", Environment = environment, Detail = r.Output.FirstOrDefault() };
             if (r.ExitCode == 0)
                 return new CleanEnvironmentTest { Status = clean ? "passed-clean" : "passed-unclean", Environment = environment };
-            var tail = string.Join(" | ", r.Output.TakeLast(5).Select(EnvironmentProbe.StripNul));
+            // Baris sebab ("Process terminated. ...") ada di awal keluaran, bukan di ekornya.
+            var cause = r.Output.FirstOrDefault(l => l.Contains("Process terminated", StringComparison.Ordinal));
+            var tail = (cause is null ? "" : EnvironmentProbe.StripNul(cause) + " | ")
+                + string.Join(" | ", r.Output.TakeLast(5).Select(EnvironmentProbe.StripNul));
             return new CleanEnvironmentTest { Status = "failed", Environment = environment, Detail = $"kode keluar {r.ExitCode}. {tail}" };
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)

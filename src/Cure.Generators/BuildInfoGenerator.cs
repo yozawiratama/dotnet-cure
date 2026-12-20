@@ -22,10 +22,12 @@ namespace Cure.Generators
                 provider.GlobalOptions.TryGetValue("build_property.CureQualityProfile", out var quality);
                 provider.GlobalOptions.TryGetValue("build_property.RuntimeIdentifier", out var rid);
                 provider.GlobalOptions.TryGetValue("build_property.PublishAot", out var aot);
+                provider.GlobalOptions.TryGetValue("build_property.RootNamespace", out var root);
                 return new BuildProperties(
                     string.Equals(emit, "true", StringComparison.OrdinalIgnoreCase),
                     quality ?? "", rid ?? "",
-                    string.Equals(aot, "true", StringComparison.OrdinalIgnoreCase));
+                    string.Equals(aot, "true", StringComparison.OrdinalIgnoreCase),
+                    root ?? "");
             });
 
             var assemblyName = context.CompilationProvider.Select((compilation, _) => compilation.AssemblyName ?? "");
@@ -47,8 +49,29 @@ namespace Cure.Generators
                 sb.AppendLine("        public const bool PublishAot = " + (p.Aot ? "true" : "false") + ";");
                 sb.AppendLine("    }");
                 sb.AppendLine("}");
+                // The templates import the project's own namespace in every file. Declaring it here
+                // keeps that import valid when the project has no type of its own in it (yet).
+                if (IsNamespaceName(p.Root))
+                {
+                    sb.AppendLine("namespace " + p.Root);
+                    sb.AppendLine("{");
+                    sb.AppendLine("}");
+                }
                 output.AddSource("CureBuildInfo.g.cs", SourceText.From(sb.ToString(), Encoding.UTF8));
             });
+        }
+
+        private static bool IsNamespaceName(string value)
+        {
+            if (value.Length == 0) return false;
+            foreach (var part in value.Split('.'))
+            {
+                if (part.Length == 0 || !(char.IsLetter(part[0]) || part[0] == '_')) return false;
+                foreach (var ch in part)
+                    if (!(char.IsLetterOrDigit(ch) || ch == '_')) return false;
+                if (Microsoft.CodeAnalysis.CSharp.SyntaxFacts.GetKeywordKind(part) != Microsoft.CodeAnalysis.CSharp.SyntaxKind.None) return false;
+            }
+            return true;
         }
 
         private static string Literal(string value) =>
@@ -56,8 +79,9 @@ namespace Cure.Generators
 
         private readonly struct BuildProperties : IEquatable<BuildProperties>
         {
-            public BuildProperties(bool emit, string quality, string rid, bool aot)
+            public BuildProperties(bool emit, string quality, string rid, bool aot, string root)
             {
+                Root = root;
                 Emit = emit;
                 Quality = quality;
                 Rid = rid;
@@ -68,9 +92,10 @@ namespace Cure.Generators
             public string Quality { get; }
             public string Rid { get; }
             public bool Aot { get; }
+            public string Root { get; }
 
             public bool Equals(BuildProperties other) =>
-                Emit == other.Emit && Quality == other.Quality && Rid == other.Rid && Aot == other.Aot;
+                Emit == other.Emit && Quality == other.Quality && Rid == other.Rid && Aot == other.Aot && Root == other.Root;
 
             public override bool Equals(object? obj) => obj is BuildProperties other && Equals(other);
 

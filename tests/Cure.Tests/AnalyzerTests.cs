@@ -199,4 +199,28 @@ public class AnalyzerTests
             Assert.Empty(output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
         }
     }
+
+    [Theory]
+    [InlineData("Shop.Api", true)]
+    [InlineData("", false)]
+    [InlineData("9lives", false)]
+    [InlineData("My.class", false)]
+    public void Build_info_generator_declares_the_root_namespace_so_its_global_using_is_valid(string root, bool declared)
+    {
+        // A project whose only file is Program.cs has no type in its own namespace.
+        var compilation = RoslynHelpers.Compile("App", declared ? "global using " + root + "; class C { }" : "class C { }");
+        var provider = new Provider(new Dictionary<string, string>
+        {
+            ["build_property.CureEmitBuildInfo"] = "true",
+            ["build_property.RootNamespace"] = root,
+        });
+
+        var driver = CSharpGeneratorDriver.Create(new[] { new BuildInfoGenerator().AsSourceGenerator() }, optionsProvider: provider);
+        driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out _);
+
+        var generated = output.SyntaxTrees.Skip(1).Single().ToString();
+        Assert.Equal(declared, generated.Contains("namespace " + root + "\n", StringComparison.Ordinal) || generated.Contains("namespace " + root + "\r", StringComparison.Ordinal));
+        Assert.Empty(output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
+    }
+
 }

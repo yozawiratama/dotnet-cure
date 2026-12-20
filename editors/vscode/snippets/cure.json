@@ -12,8 +12,8 @@
       "$0"
     ]
   },
-  "Cure TaskScope dengan batas": {
-    "prefix": "cure-taskscope-opsi",
+  "Cure TaskScope with limits": {
+    "prefix": "cure-taskscope-options",
     "description": "TaskScope with a concurrency limit and a cancellation grace period",
     "body": [
       "await TaskScope.Run(async scope =>",

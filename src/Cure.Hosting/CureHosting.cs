@@ -94,7 +94,7 @@ public static class CureSmoke
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Console.Error.WriteLine("smoke: gagal - " + ex.Message);
+            Console.Error.WriteLine("smoke: failed - " + ex.Message);
             return 1;
         }
         finally

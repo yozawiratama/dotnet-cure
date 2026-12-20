@@ -38,7 +38,7 @@
            Code="LAI9001"
            Text="This project uses Cure.AutoImport but the CLI '$(CureCliCommand)' was not found. Install the cure CLI or set the CureCliCommand property, then run 'cure build'. The build stops so that stale generated imports are never compiled." />
     <Error Condition="'$(_CureAutoImportExit)' != '0'" Code="LAI9002"
-           Text="Cure.AutoImport gagal (kode $(_CureAutoImportExit)). Lihat diagnostik LAI di atas." />
+           Text="Cure.AutoImport failed (code $(_CureAutoImportExit)). See the LAI diagnostics above." />
     <ItemGroup Condition="Exists('$(CureAutoImportOutput)')">
       <Compile Include="$(CureAutoImportOutput)" />
     </ItemGroup>

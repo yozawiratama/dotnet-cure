@@ -34,7 +34,7 @@ public sealed record TaskScopeOptions
 public sealed class TaskScopeException : Exception
 {
     internal TaskScopeException(IReadOnlyList<Exception> failures, object scope)
-        : base($"{failures.Count} operasi dalam scope gagal. Kegagalan pertama: {failures[0].Message}", failures[0])
+        : base($"{failures.Count} operation(s) in the scope failed. First failure: {failures[0].Message}", failures[0])
     {
         Failures = failures;
         Scope = scope;

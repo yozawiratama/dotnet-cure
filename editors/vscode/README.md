@@ -15,7 +15,7 @@ its diagnostics in the Problems panel, and shows the publish manifest.
 | Left side of the status bar | Project, target (RID), and mode. Click to change the target |
 | Problems panel | `CURE*`, `LAI*`, `IL*`, `CS*`, `CA*` findings from `cure` output, clickable to the line |
 | Explorer, right-click `cure-publish.json` | Show publish report |
-| `.cs` files | Snippets `cure-taskscope`, `cure-taskscope-opsi`, `cure-channel`, `cure-buffer`, `cure-smoke` |
+| `.cs` files | Snippets `cure-taskscope`, `cure-taskscope-options`, `cure-channel`, `cure-buffer`, `cure-smoke` |
 | `cure.json` files | Completion and key descriptions |
 
 ## Settings

@@ -57,7 +57,7 @@ public static partial class EnvironmentProbe
     /// terbalik adalah karakter nama biasa, jadi tanpa penormalan jalurnya menunjuk folder yang tidak
     /// ada, penghapusan menjadi tanpa-efek, dan gerbang AOT lolos palsu (terbukti 2026-12-20).
     /// </summary>
-    internal static string? ResolveRidIntermediateDirectory(string projectPath, string? value, string rid)
+    public static string? ResolveRidIntermediateDirectory(string projectPath, string? value, string rid)
     {
         if (string.IsNullOrEmpty(value)) return null;
         value = value.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar);

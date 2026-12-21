@@ -63,6 +63,7 @@ public static class CliApp
             return command switch
             {
                 "new" => NewCommand.Run(rest, console),
+                "add" => await AddCommand.RunAsync(rest, console, ct).ConfigureAwait(false),
                 "dev" => await SdkCommands.DevAsync(rest, console, ct).ConfigureAwait(false),
                 "build" => await SdkCommands.BuildAsync(rest, console, ct).ConfigureAwait(false),
                 "test" => await SdkCommands.TestAsync(rest, console, ct).ConfigureAwait(false),
@@ -148,6 +149,7 @@ internal static class HelpText
 
         Commands:
           new <api|worker|console> <name>   Create a new project that builds right away
+          add <name|package-id>             Add a NuGet package (short names: {C} add --list)
           dev                               Run the application (dotnet run)
           build                             Build the project (dotnet build)
           test                              Run the tests (dotnet test)
@@ -177,6 +179,7 @@ internal static class HelpText
 
         Perintah:
           new <api|worker|console> <nama>   Buat proyek baru yang langsung bisa dibangun
+          add <nama|id-paket>               Tambah paket NuGet (nama pendek: {C} add --list)
           dev                               Jalankan aplikasi (dotnet run)
           build                             Bangun proyek (dotnet build)
           test                              Jalankan tes (dotnet test)
@@ -206,6 +209,17 @@ internal static class HelpText
 
             Creates a new project in the folder <name> (or --output). The destination must be empty or absent.
               --no-autoimport   Create the project with Cure.AutoImport turned off (it is on by default).
+            """,
+        ["add"] = $"""
+            {C} add <name|package-id>[@version] [--project <csproj>] [--id] [--list] [dotnet add package options]
+
+            Adds a NuGet package with 'dotnet add package'.
+              A short name (Sqlite) is looked up in the list that ships with this {C} version and is
+              printed with its package id. A name with a dot (Microsoft.Data.Sqlite) is used as written.
+              A short name that is not on the list is refused, not sent to NuGet.
+              @version   A version, for example Sqlite@9.0.0 (default: the latest stable version).
+              --id       Use the name exactly as a NuGet package id, even without a dot.
+              --list     Show the short names.
             """,
         ["dev"] = $"""
             {C} dev [--project <csproj>] [dotnet run options] [-- application arguments]
@@ -297,6 +311,17 @@ internal static class HelpText
 
             Membuat proyek baru di folder <nama> (atau --output). Folder tujuan harus kosong atau belum ada.
               --no-autoimport   Buat proyek dengan Cure.AutoImport mati (bawaannya menyala).
+            """,
+        ["add"] = $"""
+            {C} add <nama|id-paket>[@versi] [--project <csproj>] [--id] [--list] [opsi dotnet add package]
+
+            Menambah paket NuGet dengan 'dotnet add package'.
+              Nama pendek (Sqlite) dicari di daftar yang terbawa bersama {C} versi ini, lalu dicetak
+              bersama id paketnya. Nama bertitik (Microsoft.Data.Sqlite) dipakai apa adanya.
+              Nama pendek yang tidak ada di daftar ditolak, tidak dikirim ke NuGet.
+              @versi     Versi, misalnya Sqlite@9.0.0 (bawaan: versi stabil terbaru).
+              --id       Pakai nama persis sebagai id paket NuGet, walau tanpa titik.
+              --list     Tampilkan daftar nama pendek.
             """,
         ["dev"] = $"""
             {C} dev [--project <csproj>] [opsi dotnet run] [-- argumen aplikasi]

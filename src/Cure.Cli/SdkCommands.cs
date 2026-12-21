@@ -183,6 +183,9 @@ public static partial class SdkCommands
         return sdk;
     }
 
+    internal static Task<int> RunAsync(List<string> sdkArgs, CureConsole console, CancellationToken ct, string failure, string nextStep)
+        => RunSdkAsync(sdkArgs, console, ct, failure, nextStep);
+
     private static async Task<int> RunSdkAsync(List<string> sdkArgs, CureConsole console, CancellationToken ct, string failure, string nextStep)
     {
         console.Detail(ProcessRunner.Describe("dotnet", sdkArgs));

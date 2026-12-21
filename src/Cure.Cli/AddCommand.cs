@@ -99,12 +99,14 @@ public static class AddCommand
             return ExitCodes.Usage;
         }
 
+        // Find the project first, so a wrong folder is reported as a wrong folder, not as a NuGet problem.
+        var project = CliApp.FindProject(reader.Value("project"), console);
+        if (project is null) return ExitCodes.Usage;
+
         if (r.Alias is not null && !string.Equals(r.Alias, r.PackageId, StringComparison.Ordinal))
             console.Plain($"{r.Alias} -> {r.PackageId}");
 
-        var sdkArgs = new List<string> { "add" };
-        if (reader.Value("project") is { } p) sdkArgs.Add(p);
-        sdkArgs.Add("package");
+        var sdkArgs = new List<string> { "add", project, "package" };
         sdkArgs.Add(r.PackageId!);
         if (r.Version is not null) { sdkArgs.Add("--version"); sdkArgs.Add(r.Version); }
         sdkArgs.AddRange(reader.Passthrough);

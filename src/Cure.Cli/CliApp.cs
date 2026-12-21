@@ -123,9 +123,21 @@ public static class CliApp
         var projects = Directory.GetFiles(directory, "*.csproj");
         if (projects.Length == 1) return Path.GetFullPath(projects[0]);
         if (projects.Length == 0)
-            console.Error(
-                L.T($"No .csproj file in {directory}.", $"Tidak ada berkas .csproj di {directory}."),
-                L.T("run from the project folder or pass --project <path>.", "jalankan dari folder proyek atau berikan --project <jalur>."));
+        {
+            // One level down is where 'cure new <kind> <name>' puts a project: name it instead of guessing.
+            var below = Directory.GetDirectories(directory)
+                .Where(d => Directory.GetFiles(d, "*.csproj").Length > 0)
+                .Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal).ToList();
+            string next = below.Count switch
+            {
+                1 => L.T($"the project is in the folder '{below[0]}': run 'cd {below[0]}' first, or pass --project {below[0]}.",
+                         $"proyeknya ada di folder '{below[0]}': jalankan 'cd {below[0]}' dulu, atau berikan --project {below[0]}."),
+                > 1 => L.T($"projects are in the folders {string.Join(", ", below)}: cd into one of them, or pass --project <path>.",
+                           $"ada proyek di folder {string.Join(", ", below)}: masuk ke salah satunya, atau berikan --project <jalur>."),
+                _ => L.T("run from the project folder or pass --project <path>.", "jalankan dari folder proyek atau berikan --project <jalur>."),
+            };
+            console.Error(L.T($"No .csproj file in {directory}.", $"Tidak ada berkas .csproj di {directory}."), next);
+        }
         else
             console.Error(
                 L.T($"There are {projects.Length} .csproj files in {directory}.", $"Ada {projects.Length} berkas .csproj di {directory}."),

@@ -107,6 +107,24 @@ public class AddCommandTests
     }
 
     [Fact]
+    public async Task A_folder_without_a_project_names_the_subfolder_that_has_one_before_the_sdk_runs()
+    {
+        var dir = Directory.CreateTempSubdirectory("cure-add-").FullName;
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(dir, "Tasks"));
+            File.WriteAllText(Path.Combine(dir, "Tasks", "Tasks.csproj"), "<Project />");
+
+            var (code, output, err) = await Run("add", "Sqlite", "--project", dir);
+
+            Assert.Equal(ExitCodes.Usage, code);
+            Assert.DoesNotContain("->", output);
+            Assert.Contains("cd Tasks", err);
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
+    [Fact]
     public async Task No_package_or_two_packages_is_a_usage_error()
     {
         Assert.Equal(ExitCodes.Usage, (await Run("add")).Code);

@@ -431,4 +431,48 @@ public class AutoImportTests
         Assert.Empty(Errors(result));
     }
 
+
+    // --- Cache ------------------------------------------------------------------------------
+
+    [Fact]
+    public void The_resolver_is_skipped_only_while_nothing_it_depends_on_changes()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "cure-ai-cache-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(dir);
+        try
+        {
+            string src = Path.Combine(dir, "App.cs"), cfg = Path.Combine(dir, "cure.json"), rsp = Path.Combine(dir, "a.rsp");
+            string output = Path.Combine(dir, "CureAutoImports.g.cs"), stamp = output + ".stamp";
+            File.WriteAllText(src, "class App { object Run() => new StringBuilder(); }");
+            File.WriteAllText(cfg, """{ "autoImport": { "enabled": true } }""");
+            var lines = new List<string> { "out=" + output, "config=" + cfg, "mode=strict", "assembly=App", "src=" + src };
+            lines.AddRange(((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(r => "ref=" + r));
+            File.WriteAllLines(rsp, lines);
+            int Run() => Cure.Cli.AutoImportCommand.Run(new[] { "resolve", "--rsp", rsp }, new Cure.Core.CureConsole(new StringWriter(), new StringWriter()));
+
+            Assert.Equal(0, Run());
+            Assert.Contains("System.Text", File.ReadAllText(output));
+            Assert.True(File.Exists(stamp));
+
+            // Unchanged: the second run does not resolve. A marker in the output proves it was not rewritten.
+            File.AppendAllText(output, "// kept");
+            Assert.Equal(0, Run());
+            Assert.EndsWith("// kept", File.ReadAllText(output));
+
+            // A changed source resolves again.
+            File.WriteAllText(src, "class App { object Run() => new Stopwatch(); }");
+            Assert.Equal(0, Run());
+            Assert.Contains("System.Diagnostics", File.ReadAllText(output));
+            Assert.DoesNotContain("// kept", File.ReadAllText(output));
+
+            // A failed resolution leaves neither imports nor a stamp behind, and fails again when repeated.
+            File.WriteAllText(src, "class App { object Run() => new Timer(null!); }");
+            Assert.NotEqual(0, Run());
+            Assert.False(File.Exists(output));
+            Assert.False(File.Exists(stamp));
+            Assert.NotEqual(0, Run());
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
 }

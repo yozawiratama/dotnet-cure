@@ -30,7 +30,7 @@
       <_CureRspLine Include="@(ReferencePath->'ref=%(FullPath)')" />
     </ItemGroup>
     <WriteLinesToFile File="$(CureAutoImportRsp)" Lines="@(_CureRspLine)" Overwrite="true" WriteOnlyWhenDifferent="true" />
-    <Delete Files="$(CureAutoImportOutput)" Condition="'$(CureAutoImportMode)' != 'diagnostic'" />
+    <!-- The resolver owns its output: it keeps it when nothing changed and deletes it when resolution fails. -->
     <Exec Command="$(CureCliCommand) autoimport resolve --rsp &quot;$(CureAutoImportRsp)&quot;" IgnoreExitCode="true">
       <Output TaskParameter="ExitCode" PropertyName="_CureAutoImportExit" />
     </Exec>
@@ -41,6 +41,7 @@
            Text="Cure.AutoImport failed (code $(_CureAutoImportExit)). See the LAI diagnostics above." />
     <ItemGroup Condition="Exists('$(CureAutoImportOutput)')">
       <Compile Include="$(CureAutoImportOutput)" />
+      <FileWrites Include="$(CureAutoImportOutput);$(CureAutoImportOutput).stamp;$(CureAutoImportRsp)" />
     </ItemGroup>
   </Target>
 

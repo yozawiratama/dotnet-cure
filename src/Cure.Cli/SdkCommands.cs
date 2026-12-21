@@ -11,10 +11,11 @@ public static partial class SdkCommands
 
     public static async Task<int> DevAsync(IReadOnlyList<string> args, CureConsole console, CancellationToken ct)
     {
-        var reader = CliApp.ParseOrReport(args, ProjectOption, None, forwardUnknown: true, console, "dev");
+        var reader = CliApp.ParseOrReport(args, ProjectOption, new[] { "plain" }, forwardUnknown: true, console, "dev");
         if (reader is null) return ExitCodes.Usage;
         var project = CliApp.FindProject(reader.Value("project"), console);
         if (project is null) return ExitCodes.Usage;
+        bool live = console.Interactive && !reader.Flag("plain") && DevSession.IsWebProject(project);
 
         var sdkArgs = new List<string> { "run", "--project", project };
         sdkArgs.AddRange(SplitForward(reader, out var appArgs));
@@ -23,6 +24,24 @@ public static partial class SdkCommands
             sdkArgs.Add("--");
             sdkArgs.AddRange(reader.Positionals);
             sdkArgs.AddRange(appArgs);
+        }
+        if (live)
+        {
+            console.Detail(ProcessRunner.Describe("dotnet", sdkArgs));
+            // Ctrl+C at a terminal is a normal way to leave: the code says "interrupted", no error line.
+            try { return await RunLiveAsync().ConfigureAwait(false); }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { return 130; }
+
+            Task<int> RunLiveAsync() => DevSession.RunAsync(
+                Path.GetFileNameWithoutExtension(project),
+                async (onLine, token) =>
+                {
+                    var result = await ProcessRunner.RunAsync("dotnet", sdkArgs, onLine: onLine, cancellationToken: token, redirectInput: true).ConfigureAwait(false);
+                    if (!result.Started)
+                        console.Error(L.T("The .NET SDK ('dotnet') was not found on PATH.", "SDK .NET ('dotnet') tidak ditemukan di PATH."));
+                    return result.ExitCode;
+                },
+                DevSession.ReadKeyAsync, url => DevSession.OpenBrowser(url, console), console, ct);
         }
         return await RunSdkAsync(sdkArgs, console, ct, L.T("The application exited with a non-zero code.", "Aplikasi berhenti dengan kode bukan nol."),
             L.T("read the error above; if the build failed, run 'cure build' for the details.", "baca pesan error di atas; bila build gagal, jalankan 'cure build' untuk rinciannya.")).ConfigureAwait(false);

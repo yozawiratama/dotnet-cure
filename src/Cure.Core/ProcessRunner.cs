@@ -19,7 +19,8 @@ public static class ProcessRunner
         string? workingDirectory = null,
         Action<string>? onLine = null,
         IReadOnlyDictionary<string, string?>? environment = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool redirectInput = false)
     {
         var psi = new ProcessStartInfo(fileName)
         {
@@ -27,6 +28,8 @@ public static class ProcessRunner
             RedirectStandardError = true,
             UseShellExecute = false,
             CreateNoWindow = true,
+            // When the caller reads the keyboard itself, the child must not compete for it.
+            RedirectStandardInput = redirectInput,
         };
         if (workingDirectory is not null) psi.WorkingDirectory = workingDirectory;
         foreach (var a in arguments) psi.ArgumentList.Add(a);
@@ -69,6 +72,7 @@ public static class ProcessRunner
             return new ProcessResult(NotStartedExitCode, new[] { $"could not start '{fileName}': {ex.Message}" }, Started: false);
         }
 
+        if (redirectInput) process.StandardInput.Close();
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
 

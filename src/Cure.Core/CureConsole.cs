@@ -15,6 +15,27 @@ public sealed class CureConsole
     }
 
     public bool Verbose { get; set; }
+
+    /// <summary>
+    /// True only when a person is at a terminal. Cure asks a question only then; with a pipe, a
+    /// file, CI, or --no-input it never asks and fails with the usage message instead.
+    /// </summary>
+    public bool Interactive { get; set; }
+
+    /// <summary>Where answers are read from (the terminal by default; a reader in tests).</summary>
+    public TextReader? Input { get; init; }
+
+    public string? ReadLine() => (Input ?? Console.In).ReadLine();
+
+    /// <summary>Writes a prompt without a line break.</summary>
+    public void Ask(string prompt)
+    {
+        lock (_gate)
+        {
+            _out.Write(prompt);
+            _out.Flush();
+        }
+    }
     public int ErrorCount { get; private set; }
     public int WarningCount { get; private set; }
 

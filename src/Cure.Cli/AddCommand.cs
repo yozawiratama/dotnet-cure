@@ -51,7 +51,7 @@ public static class AddCommand
         }
         if (name.Length == 0 || name.Any(c => !(char.IsLetterOrDigit(c) || c is '.' or '_' or '-')))
             return Fail(L.T($"'{name}' is not a package name.", $"'{name}' bukan nama paket."),
-                L.T($"see the short names with '{ProductInfo.CommandName} add --list'.", $"lihat nama pendek dengan '{ProductInfo.CommandName} add --list'."));
+                L.T($"see the short names with '{ProductInfo.CommandName} list --all'.", $"lihat nama pendek dengan '{ProductInfo.CommandName} list --all'."));
 
         if (exactId || name.Contains('.'))
             return new Resolution(name, version, null, null, null);
@@ -61,13 +61,13 @@ public static class AddCommand
             return new Resolution(matches[0].PackageId, version, matches[0].Alias, null, null);
 
         // Not on the list: refuse. A suggestion is only text; nothing is chosen for the user.
-        var near = Aliases.Where(a => Distance(a.Alias.ToLowerInvariant(), name.ToLowerInvariant()) <= 2).Select(a => a.Alias).ToList();
+        var near = Aliases.Where(a => Words.Distance(a.Alias.ToLowerInvariant(), name.ToLowerInvariant()) <= 2).Select(a => a.Alias).ToList();
         string hint = near.Count > 0
             ? L.T($"did you mean {string.Join(" or ", near)}? ", $"maksudmu {string.Join(" atau ", near)}? ")
             : "";
         return Fail(L.T($"'{name}' is not a {ProductInfo.ProductName} short name.", $"'{name}' bukan nama pendek {ProductInfo.ProductName}."),
-            hint + L.T($"for the NuGet package with exactly that id, run '{ProductInfo.CommandName} add --id {name}'; see the short names with '{ProductInfo.CommandName} add --list'.",
-                       $"untuk paket NuGet dengan id persis itu, jalankan '{ProductInfo.CommandName} add --id {name}'; lihat nama pendek dengan '{ProductInfo.CommandName} add --list'."));
+            hint + L.T($"for the NuGet package with exactly that id, run '{ProductInfo.CommandName} add --id {name}'; see the short names with '{ProductInfo.CommandName} list --all'.",
+                       $"untuk paket NuGet dengan id persis itu, jalankan '{ProductInfo.CommandName} add --id {name}'; lihat nama pendek dengan '{ProductInfo.CommandName} list --all'."));
 
         static Resolution Fail(string error, string next) => new(null, null, null, error, next);
     }
@@ -77,22 +77,24 @@ public static class AddCommand
         var reader = CliApp.ParseOrReport(args, new[] { "project" }, new[] { "list", "id" }, forwardUnknown: true, console, "add");
         if (reader is null) return ExitCodes.Usage;
 
+        // 'add --list' and 'list --all' are the same table.
         if (reader.Flag("list"))
-        {
-            console.Plain(L.T($"Short names in {ProductInfo.CommandName} {ProductInfo.Version}:", $"Nama pendek di {ProductInfo.CommandName} {ProductInfo.Version}:"));
-            int width = Aliases.Max(a => a.Alias.Length);
-            foreach (var (alias, id) in Aliases) console.Plain($"  {alias.PadRight(width)}  {id}");
-            return ExitCodes.Ok;
-        }
+            return ListCommand.PrintAll(console, reader.Value("project"));
 
-        if (reader.Positionals.Count != 1)
+        var given = reader.Positionals.ToList();
+        if (given.Count == 0 && console.Interactive)
+        {
+            int choice = Prompt.Choose(console, L.T("Which package?", "Paket yang mana?"), Aliases.Select(a => (a.Alias, a.PackageId)).ToList());
+            if (choice >= 0) given.Add(Aliases[choice].Alias);
+        }
+        if (given.Count != 1)
         {
             console.Error(L.T("Give one package: a short name or a NuGet package id.", "Berikan satu paket: nama pendek atau id paket NuGet."),
                 L.T($"for example '{ProductInfo.CommandName} add Sqlite' or '{ProductInfo.CommandName} add Microsoft.Data.Sqlite'.", $"misalnya '{ProductInfo.CommandName} add Sqlite' atau '{ProductInfo.CommandName} add Microsoft.Data.Sqlite'."));
             return ExitCodes.Usage;
         }
 
-        var r = Resolve(reader.Positionals[0], reader.Flag("id"));
+        var r = Resolve(given[0], reader.Flag("id"));
         if (r.Error is not null)
         {
             console.Error(r.Error, r.NextStep);
@@ -113,16 +115,5 @@ public static class AddCommand
         return await SdkCommands.RunAsync(sdkArgs, console, ct,
             L.T("The package was not added.", "Paket tidak ditambahkan."),
             L.T("read the NuGet message above; check the id and the version.", "baca pesan NuGet di atas; periksa id dan versinya.")).ConfigureAwait(false);
-    }
-
-    private static int Distance(string a, string b)
-    {
-        var d = new int[a.Length + 1, b.Length + 1];
-        for (int i = 0; i <= a.Length; i++) d[i, 0] = i;
-        for (int j = 0; j <= b.Length; j++) d[0, j] = j;
-        for (int i = 1; i <= a.Length; i++)
-            for (int j = 1; j <= b.Length; j++)
-                d[i, j] = Math.Min(Math.Min(d[i - 1, j] + 1, d[i, j - 1] + 1), d[i - 1, j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1));
-        return d[a.Length, b.Length];
     }
 }

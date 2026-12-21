@@ -10,20 +10,47 @@ public static partial class NewCommand
     [GeneratedRegex("^[A-Za-z][A-Za-z0-9_.-]*$")]
     private static partial Regex NameRegex();
 
+    private static string NameRule => L.T("use letters, digits, dots, underscores, or hyphens; start with a letter.", "gunakan huruf, angka, titik, garis bawah, atau tanda hubung; awali dengan huruf.");
+
+    // The typed name passes the same rule as the argument: one check, two ways in.
+    private static string? NameProblem(string name) => NameRegex().IsMatch(name)
+        ? null
+        : L.T($"'{name}' is not a valid project name: ", $"'{name}' bukan nama proyek yang sah: ") + NameRule;
+
     public static string AssetsRoot => Path.Combine(AppContext.BaseDirectory, "assets");
 
     public static int Run(IReadOnlyList<string> args, CureConsole console)
     {
         var reader = CliApp.ParseOrReport(args, new[] { "output" }, new[] { "autoimport", "no-autoimport" }, forwardUnknown: false, console, "new");
         if (reader is null) return ExitCodes.Usage;
-        if (reader.Positionals.Count != 2)
+        // At a terminal, what is missing is asked for. Anywhere else it stays a usage error.
+        var given = reader.Positionals.ToList();
+        if (console.Interactive && (given.Count == 0 || given.Count == 1 && Kinds.Contains(given[0])))
+        {
+            if (given.Count == 0)
+            {
+                int choice = Prompt.Choose(console, L.T("What kind of project?", "Proyek jenis apa?"), new[]
+                {
+                    ("api", L.T("an HTTP API", "API HTTP")),
+                    ("worker", L.T("a background service", "layanan latar")),
+                    ("console", L.T("a command-line program", "program baris perintah")),
+                });
+                if (choice >= 0) given.Add(Kinds[choice]);
+            }
+            if (given.Count == 1)
+            {
+                var asked = Prompt.Text(console, L.T("Project name: ", "Nama proyek: "), NameProblem);
+                if (asked is not null) given.Add(asked);
+            }
+        }
+        if (given.Count != 2)
         {
             console.Error(L.T("Usage: new <api|worker|console> <name>.", "Pemakaian: new <api|worker|console> <nama>."),
                 L.T($"example: {ProductInfo.CommandName} new api my-service", $"contoh: {ProductInfo.CommandName} new api my-service"));
             return ExitCodes.Usage;
         }
 
-        string kind = reader.Positionals[0], name = reader.Positionals[1];
+        string kind = given[0], name = given[1];
         if (!Kinds.Contains(kind))
         {
             console.Error(L.T($"Unknown project kind '{kind}'.", $"Jenis proyek '{kind}' tidak dikenal."),
@@ -32,8 +59,7 @@ public static partial class NewCommand
         }
         if (!NameRegex().IsMatch(name))
         {
-            console.Error(L.T($"Project name '{name}' is not valid.", $"Nama proyek '{name}' tidak sah."),
-                L.T("use letters, digits, dots, underscores, or hyphens; start with a letter.", "gunakan huruf, angka, titik, garis bawah, atau tanda hubung; awali dengan huruf."));
+            console.Error(L.T($"Project name '{name}' is not valid.", $"Nama proyek '{name}' tidak sah."), NameRule);
             return ExitCodes.Usage;
         }
 

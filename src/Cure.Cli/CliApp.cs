@@ -20,6 +20,7 @@ public static class CliApp
                 case "--verbose" or "-v": console.Verbose = true; break;
                 case "--help" or "-h" or "-?": help = true; break;
                 case "--version": version = true; break;
+                case "--no-input": console.Interactive = false; break;
                 default: args.Add(a); break;
             }
         }
@@ -37,6 +38,19 @@ public static class CliApp
 
         var command = args[0];
         var rest = args.Skip(1).ToList();
+
+        // 'cure help' and 'cure help <command>' are the same as --help.
+        if (command == "help")
+        {
+            if (rest.Count == 0)
+            {
+                console.Plain(HelpText.General);
+                return ExitCodes.Ok;
+            }
+            command = rest[0];
+            rest = rest.Skip(1).ToList();
+            help = true;
+        }
 
         // cmd.exe does not treat ' as a quote, so '-p:X=y' arrives with the quotes still on it and
         // MSBuild would take it for a project file name.
@@ -64,6 +78,7 @@ public static class CliApp
             {
                 "new" => NewCommand.Run(rest, console),
                 "add" => await AddCommand.RunAsync(rest, console, ct).ConfigureAwait(false),
+                "list" => ListCommand.Run(rest, console),
                 "dev" => await SdkCommands.DevAsync(rest, console, ct).ConfigureAwait(false),
                 "build" => await SdkCommands.BuildAsync(rest, console, ct).ConfigureAwait(false),
                 "test" => await SdkCommands.TestAsync(rest, console, ct).ConfigureAwait(false),
@@ -84,11 +99,36 @@ public static class CliApp
         }
     }
 
+    /// <summary>Commands a person types. The two the build calls (autoimport, json) are left out.</summary>
+    public static readonly string[] PublicCommands =
+        { "new", "add", "list", "dev", "build", "test", "publish", "smoke", "doctor", "diagnostics", "benchmark", "help" };
+
+    // Words people bring from other tools. They are only named in the message; nothing is run for them.
+    private static readonly Dictionary<string, string> KnownElsewhere = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["run"] = "dev", ["start"] = "dev", ["serve"] = "dev", ["watch"] = "dev",
+        ["install"] = "add", ["i"] = "add", ["ls"] = "list", ["packages"] = "list",
+        ["create"] = "new", ["init"] = "new", ["check"] = "doctor",
+    };
+
     private static int Unknown(string command, CureConsole console)
     {
-        console.Error(
-            L.T($"Unknown command: '{command}'.", $"Perintah tidak dikenal: '{command}'."),
-            L.T($"list the commands with '{ProductInfo.CommandName} --help'.", $"lihat daftar perintah dengan '{ProductInfo.CommandName} --help'."));
+        string see = L.T($"list the commands with '{ProductInfo.CommandName} help'.", $"lihat daftar perintah dengan '{ProductInfo.CommandName} help'.");
+        if (command is "generate" or "g")
+        {
+            console.Error(
+                L.T($"'{command}' is planned but is not in this version.", $"'{command}' sudah direncanakan tetapi belum ada di versi ini."), see);
+            return ExitCodes.Usage;
+        }
+
+        var near = KnownElsewhere.TryGetValue(command, out var same)
+            ? new List<string> { same }
+            : PublicCommands.Where(c => Words.Distance(c, command.ToLowerInvariant()) <= 2).ToList();
+        string hint = near.Count > 0
+            ? L.T($"did you mean {string.Join(" or ", near.Select(n => $"'{ProductInfo.CommandName} {n}'"))}? ",
+                  $"maksudmu {string.Join(" atau ", near.Select(n => $"'{ProductInfo.CommandName} {n}'"))}? ")
+            : "";
+        console.Error(L.T($"Unknown command: '{command}'.", $"Perintah tidak dikenal: '{command}'."), hint + see);
         return ExitCodes.Usage;
     }
 
@@ -160,9 +200,10 @@ internal static class HelpText
         Usage: {C} <command> [options]
 
         Commands:
-          new <api|worker|console> <name>   Create a new project that builds right away
-          add <name|package-id>             Add a NuGet package (short names: {C} add --list)
-          dev                               Run the application (dotnet run)
+          new [api|worker|console] [name]   Create a new project; asks for what is missing
+          add [name|package-id]             Add a NuGet package; without a name, pick from the list
+          list [--all]                      Packages in this project (--all: every short name, marked)
+          dev                               Run the application; for an API: r restart, o browser, q quit
           build                             Build the project (dotnet build)
           test                              Run the tests (dotnet test)
           publish --target <rid>            Native-first publish with a manifest and a size report
@@ -170,13 +211,13 @@ internal static class HelpText
           doctor                            Check the SDK, the native toolchain, and the environment
           diagnostics                       Build with the strict profile and summarise the findings
           benchmark                         Run the benchmark project
-          autoimport resolve --rsp <file>   Resolve automatic imports (called by the build)
-          json resolve --rsp <file>         Write the JSON context for the records (called by the build)
+          help [command]                    This help, or the help of one command
 
         Global options:
           --help, -h       Help (also per command: {C} publish --help)
           --verbose, -v    Show the SDK commands being run
           --version        Version
+          --no-input       Never ask a question (also when CI is set or input is not a terminal)
 
         Environment:
           CURE_LANG=id     Messages in Indonesian (default: English)
@@ -190,9 +231,10 @@ internal static class HelpText
         Pemakaian: {C} <perintah> [opsi]
 
         Perintah:
-          new <api|worker|console> <nama>   Buat proyek baru yang langsung bisa dibangun
-          add <nama|id-paket>               Tambah paket NuGet (nama pendek: {C} add --list)
-          dev                               Jalankan aplikasi (dotnet run)
+          new [api|worker|console] [nama]   Buat proyek baru; bertanya bila ada yang kurang
+          add [nama|id-paket]               Tambah paket NuGet; tanpa nama, pilih dari daftar
+          list [--all]                      Paket di proyek ini (--all: semua nama pendek, bertanda)
+          dev                               Jalankan aplikasi; untuk API: r ulang, o browser, q keluar
           build                             Bangun proyek (dotnet build)
           test                              Jalankan tes (dotnet test)
           publish --target <rid>            Publish native-first dengan manifest dan laporan ukuran
@@ -200,13 +242,13 @@ internal static class HelpText
           doctor                            Periksa SDK, toolchain native, dan lingkungan
           diagnostics                       Bangun dengan profil strict dan ringkas temuan
           benchmark                         Jalankan proyek benchmark
-          autoimport resolve --rsp <file>   Resolusi impor otomatis (dipanggil oleh build)
-          json resolve --rsp <file>         Tulis context JSON untuk record (dipanggil oleh build)
+          help [perintah]                   Bantuan ini, atau bantuan satu perintah
 
         Opsi global:
           --help, -h       Bantuan (juga per perintah: {C} publish --help)
           --verbose, -v    Tampilkan perintah SDK yang dijalankan
           --version        Versi
+          --no-input       Jangan pernah bertanya (juga saat CI diset atau masukan bukan terminal)
 
         Lingkungan:
           CURE_LANG=id     Pesan dalam bahasa Indonesia (default: Inggris)
@@ -217,13 +259,14 @@ internal static class HelpText
     private static readonly Dictionary<string, string> CommandsEn = new(StringComparer.Ordinal)
     {
         ["new"] = $"""
-            {C} new <api|worker|console> <name> [--output <dir>] [--no-autoimport]
+            {C} new [api|worker|console] [name] [--output <dir>] [--no-autoimport]
 
             Creates a new project in the folder <name> (or --output). The destination must be empty or absent.
+            At a terminal, a missing kind or name is asked for. Without a terminal both are required.
               --no-autoimport   Create the project with Cure.AutoImport turned off (it is on by default).
             """,
         ["add"] = $"""
-            {C} add <name|package-id>[@version] [--project <csproj>] [--id] [--list] [dotnet add package options]
+            {C} add [name|package-id][@version] [--project <csproj>] [--id] [--list] [dotnet add package options]
 
             Adds a NuGet package with 'dotnet add package'.
               A short name (Sqlite) is looked up in the list that ships with this {C} version and is
@@ -231,12 +274,32 @@ internal static class HelpText
               A short name that is not on the list is refused, not sent to NuGet.
               @version   A version, for example Sqlite@9.0.0 (default: the latest stable version).
               --id       Use the name exactly as a NuGet package id, even without a dot.
-              --list     Show the short names.
+              --list     Show the short names (the same table as '{C} list --all').
+            At a terminal, '{C} add' without a name shows the short names to pick from.
             """,
         ["dev"] = $"""
-            {C} dev [--project <csproj>] [dotnet run options] [-- application arguments]
+            {C} dev [--project <csproj>] [--plain] [dotnet run options] [-- application arguments]
 
-            Runs the application with 'dotnet run'. The application's exit code is passed through unchanged.
+            Runs the application with 'dotnet run'.
+            At a terminal, for a web project, the address is shown and three keys work:
+              r   stop the application and run it again (it is rebuilt)
+              o   open the address in the browser
+              q   quit
+            When the application stops with an error, {C} dev waits: fix the code and press r.
+              --plain   Run without the keys. This is also what happens without a terminal and
+                        for worker and console projects: the exit code is passed through unchanged.
+            """,
+        ["list"] = $"""
+            {C} list [--all] [--project <csproj>]
+
+            Shows the packages in this project, read from the project file (no network).
+              --all   Show every short name this {C} version knows, marked [x] when the project
+                      already has the package. Works outside a project too; then nothing is marked.
+            """,
+        ["help"] = $"""
+            {C} help [command]
+
+            Shows the list of commands, or the help of one command (the same as '{C} <command> --help').
             """,
         ["build"] = $"""
             {C} build [--project <csproj|sln>] [dotnet build options]
@@ -319,13 +382,14 @@ internal static class HelpText
     private static readonly Dictionary<string, string> CommandsId = new(StringComparer.Ordinal)
     {
         ["new"] = $"""
-            {C} new <api|worker|console> <nama> [--output <dir>] [--no-autoimport]
+            {C} new [api|worker|console] [nama] [--output <dir>] [--no-autoimport]
 
             Membuat proyek baru di folder <nama> (atau --output). Folder tujuan harus kosong atau belum ada.
+            Di terminal, jenis atau nama yang kurang akan ditanyakan. Tanpa terminal keduanya wajib.
               --no-autoimport   Buat proyek dengan Cure.AutoImport mati (bawaannya menyala).
             """,
         ["add"] = $"""
-            {C} add <nama|id-paket>[@versi] [--project <csproj>] [--id] [--list] [opsi dotnet add package]
+            {C} add [nama|id-paket][@versi] [--project <csproj>] [--id] [--list] [opsi dotnet add package]
 
             Menambah paket NuGet dengan 'dotnet add package'.
               Nama pendek (Sqlite) dicari di daftar yang terbawa bersama {C} versi ini, lalu dicetak
@@ -333,12 +397,32 @@ internal static class HelpText
               Nama pendek yang tidak ada di daftar ditolak, tidak dikirim ke NuGet.
               @versi     Versi, misalnya Sqlite@9.0.0 (bawaan: versi stabil terbaru).
               --id       Pakai nama persis sebagai id paket NuGet, walau tanpa titik.
-              --list     Tampilkan daftar nama pendek.
+              --list     Tampilkan nama pendek (tabel yang sama dengan '{C} list --all').
+            Di terminal, '{C} add' tanpa nama menampilkan nama pendek untuk dipilih.
             """,
         ["dev"] = $"""
-            {C} dev [--project <csproj>] [opsi dotnet run] [-- argumen aplikasi]
+            {C} dev [--project <csproj>] [--plain] [opsi dotnet run] [-- argumen aplikasi]
 
-            Menjalankan aplikasi dengan 'dotnet run'. Kode keluar aplikasi diteruskan apa adanya.
+            Menjalankan aplikasi dengan 'dotnet run'.
+            Di terminal, untuk proyek web, alamatnya ditampilkan dan tiga tombol bekerja:
+              r   hentikan aplikasi lalu jalankan lagi (dibangun ulang)
+              o   buka alamatnya di browser
+              q   keluar
+            Bila aplikasi berhenti karena error, {C} dev menunggu: perbaiki kodenya lalu tekan r.
+              --plain   Jalankan tanpa tombol. Ini juga yang terjadi tanpa terminal dan untuk
+                        proyek worker dan console: kode keluar diteruskan apa adanya.
+            """,
+        ["list"] = $"""
+            {C} list [--all] [--project <csproj>]
+
+            Menampilkan paket di proyek ini, dibaca dari berkas proyek (tanpa jaringan).
+              --all   Tampilkan semua nama pendek yang dikenal {C} versi ini, bertanda [x] bila
+                      proyek sudah punya paketnya. Bisa juga di luar proyek; tidak ada yang ditandai.
+            """,
+        ["help"] = $"""
+            {C} help [perintah]
+
+            Menampilkan daftar perintah, atau bantuan satu perintah (sama dengan '{C} <perintah> --help').
             """,
         ["build"] = $"""
             {C} build [--project <csproj|sln>] [opsi dotnet build]

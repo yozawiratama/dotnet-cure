@@ -8,4 +8,7 @@ Console.CancelKeyPress += (_, e) =>
     cts.Cancel();
 };
 
-return await CliApp.RunAsync(args, new CureConsole(), cts.Token);
+// A person at a terminal: neither end is redirected and this is not a CI run.
+bool interactive = !Console.IsInputRedirected && !Console.IsOutputRedirected
+    && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CI"));
+return await CliApp.RunAsync(args, new CureConsole { Interactive = interactive }, cts.Token);

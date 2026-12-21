@@ -110,12 +110,14 @@ Check "bahasa: CURE_LANG=id memberi pesan Indonesia" ($r.Out -match "eksperiment
     $m = Get-Content "$dir\cure-publish.json" -Raw | ConvertFrom-Json
     Check "smoke win-x64: jalan, tetapi TIDAK diklaim bersih" ($r.Code -eq 0 -and $m.cleanEnvironmentTest.status -eq "passed-unclean")
     # Biner native: JSON dari context yang dihasilkan harus jalan tanpa refleksi.
-    $env:ASPNETCORE_URLS = "http://127.0.0.1:5198"
+    # Port bebas dari OS: port tetap pernah bentrok dengan proses lain di mesin.
+    $l = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0); $l.Start(); $aotPort = $l.LocalEndpoint.Port; $l.Stop()
+    $env:ASPNETCORE_URLS = "http://127.0.0.1:$aotPort"
     $aot = Start-Process "$dir\DemoApi.exe" -PassThru -WindowStyle Hidden -RedirectStandardOutput "$WorkDir\aot.out" -RedirectStandardError "$WorkDir\aot.err"
     $env:ASPNETCORE_URLS = $null
     $body = ""; $http = [System.Net.Http.HttpClient]::new(); $clock = [System.Diagnostics.Stopwatch]::StartNew()
     while ($clock.Elapsed.TotalSeconds -lt 30 -and -not $aot.HasExited) {
-        try { $body = $http.GetStringAsync("http://127.0.0.1:5198/").GetAwaiter().GetResult(); break } catch { Start-Sleep -Milliseconds 300 }
+        try { $body = $http.GetStringAsync("http://127.0.0.1:$aotPort/").GetAwaiter().GetResult(); break } catch { Start-Sleep -Milliseconds 300 }
     }
     $http.Dispose()
     if (-not $aot.HasExited) { taskkill /PID $aot.Id /T /F | Out-Null }   # hanya proses milik uji ini

@@ -14,7 +14,7 @@ public static partial class NewCommand
 
     public static int Run(IReadOnlyList<string> args, CureConsole console)
     {
-        var reader = CliApp.ParseOrReport(args, new[] { "output" }, new[] { "autoimport" }, forwardUnknown: false, console, "new");
+        var reader = CliApp.ParseOrReport(args, new[] { "output" }, new[] { "autoimport", "no-autoimport" }, forwardUnknown: false, console, "new");
         if (reader is null) return ExitCodes.Usage;
         if (reader.Positionals.Count != 2)
         {
@@ -59,7 +59,7 @@ public static partial class NewCommand
         {
             ["__NAME__"] = name,
             ["__NS__"] = ns,
-            ["__AUTOIMPORT__"] = reader.Flag("autoimport") ? "true" : "false",
+            ["__AUTOIMPORT__"] = reader.Flag("no-autoimport") ? "false" : "true",
         };
 
         CopyTree(templateDir, target, replacements);

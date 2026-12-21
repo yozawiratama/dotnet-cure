@@ -288,4 +288,147 @@ public class AutoImportTests
         Assert.Equal("global::X.Y", config.Qualifiers["Dep1"]);
         Assert.False(AutoImportConfig.Parse("{}").Enabled); // LAI-001: opt-in
     }
+
+    // --- Types, qualifiers by name, extension methods, attributes -----------------------------
+
+    private static readonly MetadataReference Shapes = RoslynHelpers.EmitLibrary("Microsoft.Data.Fake", """
+        namespace Microsoft.Data.Fake
+        {
+            public sealed class FakeConnection { public int Open() => 1; }
+            public static class FakeExtensions { public static int Twice(this FakeConnection c) => 2; }
+            public sealed class MarkAttribute : System.Attribute { }
+        }
+        """);
+
+    private static readonly MetadataReference LibA = RoslynHelpers.EmitLibrary("LibA", """
+        namespace Shop.A { public sealed class Item { } public static class Ops { public static int GetList() => 1; } }
+        namespace Vendor { public class Alpha { public static int GetList() => 1; public sealed class Item { } } }
+        """);
+
+    private static readonly MetadataReference LibB = RoslynHelpers.EmitLibrary("LibB", """
+        namespace Shop.B { public sealed class Item { } }
+        namespace Other.A { public sealed class Thing { } }
+        """);
+
+    private void AssertCompiles(string source, AutoImportResult result, params MetadataReference[] deps)
+    {
+        Assert.Empty(Errors(result));
+        Assert.Empty(FinalCompilation(source, result, deps).GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
+    }
+
+    [Fact]
+    public void A_type_from_a_package_named_like_the_framework_is_imported()
+    {
+        const string source = "class App { int Run() => new FakeConnection().Open(); }";
+        var result = Resolve(source, Config(), Shapes);
+
+        Assert.Contains("global using global::Microsoft.Data.Fake;", result.GeneratedSource);
+        AssertCompiles(source, result, Shapes);
+    }
+
+    [Fact]
+    public void A_framework_type_is_imported_but_framework_static_members_are_not()
+    {
+        const string source = "class App { object Run() => new StringBuilder(); }";
+        var result = Resolve(source, Config());
+        Assert.Contains("global using global::System.Text;", result.GeneratedSource);
+        AssertCompiles(source, result);
+
+        // 'WriteLine' exists on Console, Debug, Trace...: the framework's static members are not candidates.
+        var call = Resolve("class App { void Run() => WriteLine(1); }", Config());
+        Assert.DoesNotContain("using static", call.GeneratedSource);
+        Assert.Empty(Errors(call));
+    }
+
+    [Fact]
+    public void A_type_used_as_a_qualifier_needs_no_import_in_the_source()
+    {
+        const string source = "class App { int Run() => Alpha.GetList(); object Make() => new Alpha.Item(); }";
+        var result = Resolve(source, Config(), LibA);
+
+        Assert.Contains("global using global::Vendor;", result.GeneratedSource);
+        AssertCompiles(source, result, LibA);
+    }
+
+    [Fact]
+    public void A_namespace_named_by_its_last_segment_separates_two_types_of_the_same_name()
+    {
+        const string source = "class App { object One() => new A.Item(); object Two() => new B.Item(); }";
+        var result = Resolve(source, Config(), LibA);
+        Assert.Contains("global using A = global::Shop.A;", result.GeneratedSource);
+
+        // With LibB there are two namespaces that end in 'A': never guess.
+        var both = Resolve(source, Config(), LibA, LibB);
+        Assert.Contains(Errors(both), d => d.Id == LaiIds.Ambiguous && d.Message.Contains("Other.A") && d.Message.Contains("Shop.A"));
+    }
+
+    [Fact]
+    public void The_same_type_name_in_two_namespaces_is_ambiguous_without_a_qualifier()
+    {
+        var result = Resolve("class App { object Run() => new Item(); }", Config(), LibA, LibB);
+
+        Assert.Contains(Errors(result), d => d.Id == LaiIds.Ambiguous && d.Message.Contains("Shop.A") && d.Message.Contains("Shop.B"));
+    }
+
+    [Fact]
+    public void An_extension_method_brings_in_its_namespace_only_for_a_matching_receiver()
+    {
+        const string source = "class App { int Run(Microsoft.Data.Fake.FakeConnection c) => c.Twice(); }";
+        var result = Resolve(source, Config(), Shapes);
+        Assert.Contains("global using global::Microsoft.Data.Fake;", result.GeneratedSource);
+        AssertCompiles(source, result, Shapes);
+
+        var wrong = Resolve("class App { int Run(string s) => s.Twice(); }", Config(), Shapes);
+        Assert.DoesNotContain("Microsoft.Data.Fake", wrong.GeneratedSource);
+    }
+
+    [Fact]
+    public void An_attribute_is_found_by_its_short_name()
+    {
+        const string source = "[Mark] class App { }";
+        var result = Resolve(source, Config(), Shapes);
+
+        Assert.Contains("global using global::Microsoft.Data.Fake;", result.GeneratedSource);
+        AssertCompiles(source, result, Shapes);
+    }
+
+
+    // --- Regressions found on real projects (2026-12-21) ---------------------------------------
+
+    [Fact]
+    public void A_generic_type_keeps_its_binding_while_its_argument_gets_imported()
+    {
+        const string source = "using System.Threading.Tasks; class App { Task<FakeConnection> Run() => null!; }";
+        var result = Resolve(source, Config(), Shapes);
+
+        Assert.DoesNotContain(result.Diagnostics, d => d.Id == LaiIds.WouldChangeBinding);
+        AssertCompiles(source, result, Shapes);
+    }
+
+    private static readonly MetadataReference Ui = RoslynHelpers.EmitLibrary("Vendor.Ui", """
+        namespace Vendor.Ui { public class Base { public int Styles => 1; } }
+        namespace Vendor.Styling { public sealed class Styles { } }
+        """);
+
+    [Fact]
+    public void A_member_of_a_base_type_that_was_just_imported_wins_over_a_type_of_the_same_name()
+    {
+        const string source = "class App : Base { int Run() => Styles; }";
+        var result = Resolve(source, Config(), Ui);
+
+        Assert.Contains("global using global::Vendor.Ui;", result.GeneratedSource);
+        Assert.DoesNotContain("Vendor.Styling", result.GeneratedSource);
+        AssertCompiles(source, result, Ui);
+    }
+
+    [Fact]
+    public void An_extension_import_stands_when_an_argument_cannot_be_bound_here()
+    {
+        // 'Missing.Value' stands for code a source generator writes later: not visible to the resolver.
+        var result = Resolve("class App { int Run(Microsoft.Data.Fake.FakeConnection c) => c.Twice(Missing.Value); }", Config(), Shapes);
+
+        Assert.Contains("global using global::Microsoft.Data.Fake;", result.GeneratedSource);
+        Assert.Empty(Errors(result));
+    }
+
 }

@@ -202,10 +202,10 @@ internal static class HelpText
     private static readonly Dictionary<string, string> CommandsEn = new(StringComparer.Ordinal)
     {
         ["new"] = $"""
-            {C} new <api|worker|console> <name> [--output <dir>] [--autoimport]
+            {C} new <api|worker|console> <name> [--output <dir>] [--no-autoimport]
 
             Creates a new project in the folder <name> (or --output). The destination must be empty or absent.
-              --autoimport   Turn on Cure.AutoImport for the project (opt-in).
+              --no-autoimport   Create the project with Cure.AutoImport turned off (it is on by default).
             """,
         ["dev"] = $"""
             {C} dev [--project <csproj>] [dotnet run options] [-- application arguments]
@@ -293,10 +293,10 @@ internal static class HelpText
     private static readonly Dictionary<string, string> CommandsId = new(StringComparer.Ordinal)
     {
         ["new"] = $"""
-            {C} new <api|worker|console> <nama> [--output <dir>] [--autoimport]
+            {C} new <api|worker|console> <nama> [--output <dir>] [--no-autoimport]
 
             Membuat proyek baru di folder <nama> (atau --output). Folder tujuan harus kosong atau belum ada.
-              --autoimport   Aktifkan Cure.AutoImport pada proyek (opt-in).
+              --no-autoimport   Buat proyek dengan Cure.AutoImport mati (bawaannya menyala).
             """,
         ["dev"] = $"""
             {C} dev [--project <csproj>] [opsi dotnet run] [-- argumen aplikasi]

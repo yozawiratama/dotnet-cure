@@ -77,7 +77,7 @@ public static class AutoImportResolver
         var index = CandidateIndex.Build(original, request.Config, diagnostics);
         var staticImports = new SortedSet<string>(StringComparer.Ordinal);
         var namespaceImports = new SortedSet<string>(StringComparer.Ordinal);
-        var resolved = new Dictionary<SyntaxNode, (string Name, string Origin)>();
+        var resolved = new Dictionary<SyntaxNode, (string Name, string Origin, ImportKind Kind)>();
         var pending = new List<LaiDiagnostic>();
 
         for (int round = 0; round < MaxRounds; round++)
@@ -86,9 +86,15 @@ public static class AutoImportResolver
             var current = WithGenerated(original, parseOptions, aliasLines, staticImports, namespaceImports);
             bool progress = false;
 
-            foreach (var d in current.GetDiagnostics())
+            // Types first. A name that looks unbound only because its base type or receiver is
+            // not imported yet must not be resolved on its own: it may bind normally afterwards.
+            var all = current.GetDiagnostics();
+            foreach (bool typePass in new[] { true, false })
             {
-                if (d.Id is not ("CS0103" or "CS0246") || d.Location.SourceTree is not { } tree || !trees.Contains(tree)) continue;
+            foreach (var d in all)
+            {
+                if ((d.Id == "CS0246") != typePass) continue;
+                if (d.Id is not ("CS0103" or "CS0246" or "CS1061") || d.Location.SourceTree is not { } tree || !trees.Contains(tree)) continue;
                 var found = tree.GetRoot().FindNode(d.Location.SourceSpan, getInnermostNodeForTie: true);
                 var nameNode = found as SimpleNameSyntax ?? found.DescendantNodesAndSelf().OfType<SimpleNameSyntax>().FirstOrDefault();
                 if (nameNode is null || resolved.ContainsKey(nameNode)) continue;
@@ -98,12 +104,31 @@ public static class AutoImportResolver
                 (string? file, int line, int col) = (span.Path, span.StartLinePosition.Line + 1, span.StartLinePosition.Character + 1);
 
                 List<string> candidates;
-                bool isNamespaceImport = false;
-                if (d.Id == "CS0246")
+                var kind = ImportKind.Static;
+                int arity = nameNode is GenericNameSyntax g ? g.TypeArgumentList.Arguments.Count : 0;
+                bool qualifies = (nameNode.Parent is MemberAccessExpressionSyntax ma && ma.Expression == nameNode)
+                    || (nameNode.Parent is QualifiedNameSyntax qn && qn.Left == nameNode);
+                if (d.Id == "CS1061")
                 {
-                    int arity = nameNode is GenericNameSyntax g ? g.TypeArgumentList.Arguments.Count : 0;
+                    // An extension method whose namespace is not imported yet.
+                    if (nameNode.Parent is not MemberAccessExpressionSyntax access || access.Name != nameNode) continue;
+                    var receiver = model.GetTypeInfo(access.Expression).Type;
+                    if (receiver is null || receiver.TypeKind == TypeKind.Error) continue;
+                    candidates = index.NamespacesForExtension(name, receiver);
+                    if (candidates.Count == 0) continue; // an ordinary missing member: the C# compiler reports it
+                    kind = ImportKind.Namespace;
+                }
+                else if (d.Id == "CS0246")
+                {
                     candidates = index.NamespacesForType(name, arity);
-                    isNamespaceImport = true;
+                    if (candidates.Count == 0 && arity == 0 && nameNode.Parent is AttributeSyntax)
+                        candidates = index.NamespacesForType(name + "Attribute", 0);
+                    kind = ImportKind.Namespace;
+                    if (candidates.Count == 0 && qualifies)
+                    {
+                        candidates = index.NamespacesNamed(name);
+                        kind = ImportKind.Alias;
+                    }
                 }
                 else if (nameNode.Parent is InvocationExpressionSyntax invocation && invocation.Expression == nameNode)
                 {
@@ -119,19 +144,40 @@ public static class AutoImportResolver
                 else
                 {
                     candidates = index.TypesWithValue(name);
+                    if (candidates.Count == 0)
+                    {
+                        // A type named in an expression, as in 'A.GetList()'.
+                        candidates = index.NamespacesForType(name, arity);
+                        kind = ImportKind.Namespace;
+                        if (candidates.Count == 0 && qualifies)
+                        {
+                            candidates = index.NamespacesNamed(name);
+                            kind = ImportKind.Alias;
+                        }
+                    }
                 }
 
                 if (candidates.Count == 1)
                 {
-                    if (isNamespaceImport) progress |= namespaceImports.Add(candidates[0]);
-                    else progress |= staticImports.Add(candidates[0]);
-                    resolved[nameNode] = (name, candidates[0]);
+                    switch (kind)
+                    {
+                        case ImportKind.Namespace: progress |= namespaceImports.Add(candidates[0]); break;
+                        case ImportKind.Static: progress |= staticImports.Add(candidates[0]); break;
+                        default:
+                            var line1 = $"global using {name} = {candidates[0]};";
+                            if (!aliasLines.Contains(line1)) { aliasLines.Add(line1); aliasLines.Sort(StringComparer.Ordinal); progress = true; }
+                            break;
+                    }
+                    resolved[nameNode] = (name, candidates[0], kind);
                 }
                 else if (candidates.Count > 1)
                 {
                     candidates.Sort(StringComparer.Ordinal);
+                    if (pending.Any(p => p.File == file && p.Line == line && p.Column == col)) continue;
                     pending.Add(new(LaiIds.Ambiguous, LaiSeverity.Error,
-                        $"'{name}' is ambiguous: {candidates.Count} valid candidates ({string.Join("; ", candidates.Select(c => c + "." + name))}). Write an explicit qualifier, for example '{candidates[0]}.{name}', or map a qualifier in cure.json.",
+                        kind == ImportKind.Alias
+                            ? $"'{name}' is ambiguous: {candidates.Count} namespaces end in '{name}' ({string.Join("; ", candidates)}). Write the full namespace, or map a qualifier in cure.json."
+                            : $"'{name}' is ambiguous: {candidates.Count} valid candidates ({string.Join("; ", candidates.Select(c => c + "." + name))}). Write an explicit qualifier, for example '{candidates[0]}.{name}', or map a qualifier in cure.json.",
                         file, line, col));
                 }
                 else if (index.Knows(name))
@@ -142,6 +188,8 @@ public static class AutoImportResolver
                 }
                 // Nama yang sama sekali tidak dikenal indeks dibiarkan untuk kompiler C# (CS0103/CS0246).
             }
+            if (progress) break;
+            }
 
             if (!progress) break;
         }
@@ -150,17 +198,27 @@ public static class AutoImportResolver
         // 4) Verifikasi: Roslyn mengikat ulang seluruh proyek dengan impor yang dihasilkan.
         var final = WithGenerated(original, parseOptions, aliasLines, staticImports, namespaceImports);
         var imports = new List<ResolvedImport>();
-        foreach (var (node, (name, origin)) in resolved.OrderBy(kv => kv.Key.SyntaxTree.FilePath, StringComparer.Ordinal).ThenBy(kv => kv.Key.SpanStart))
+        foreach (var (node, (name, origin, kind)) in resolved.OrderBy(kv => kv.Key.SyntaxTree.FilePath, StringComparer.Ordinal).ThenBy(kv => kv.Key.SpanStart))
         {
             var span = node.GetLocation().GetLineSpan();
             int line = span.StartLinePosition.Line + 1, col = span.StartLinePosition.Character + 1;
-            var symbol = final.GetSemanticModel(node.SyntaxTree).GetSymbolInfo(node).Symbol;
+            var info = final.GetSemanticModel(node.SyntaxTree).GetSymbolInfo(node);
+            var symbol = info.Symbol;
+            // Overload resolution can stay open when an argument comes from a source generator, which
+            // does not run here. The import is still right when every candidate has the same origin.
+            if (symbol is null && info.CandidateSymbols.Length > 0
+                && info.CandidateSymbols.Select(c => c.ContainingType?.ToDisplayString(Fq)).Distinct().Count() == 1)
+                symbol = info.CandidateSymbols[0];
             string? actual = symbol switch
             {
-                INamedTypeSymbol type => "global::" + type.ContainingNamespace.ToDisplayString(),
                 null => null,
-                _ => symbol.ContainingType?.ToDisplayString(Fq),
+                INamespaceSymbol ns => "global::" + ns.ToDisplayString(),
+                INamedTypeSymbol type => "global::" + type.ContainingNamespace.ToDisplayString(),
+                _ when kind == ImportKind.Static => symbol.ContainingType?.ToDisplayString(Fq),
+                _ => "global::" + symbol.ContainingNamespace?.ToDisplayString(),
             };
+            // Bound by ordinary C# rules to something else (a member, a local): that wins (LAI-004).
+            if (actual is not null && actual != origin) continue;
             if (actual != origin)
             {
                 diagnostics.Add(new(LaiIds.Ambiguous, LaiSeverity.Error,
@@ -234,7 +292,8 @@ public static class AutoImportResolver
     }
 
     private static string? Key(ISymbol? symbol) =>
-        symbol is null ? null : symbol.Kind + ":" + symbol.ToDisplayString(Fq) + "@" + (symbol.ContainingAssembly?.Name ?? "");
+        // The definition, not the construction: 'Task<T>' stays the same binding while T gets resolved.
+        symbol is null ? null : symbol.Kind + ":" + symbol.OriginalDefinition.ToDisplayString(Fq) + "@" + (symbol.ContainingAssembly?.Name ?? "");
 
     internal static List<INamedTypeSymbol> FindTypes(CSharpCompilation compilation, string metadataName)
     {
@@ -268,6 +327,8 @@ public static class AutoImportResolver
     }
 }
 
+internal enum ImportKind { Static, Namespace, Alias }
+
 /// <summary>Indeks kandidat, dibangun dari referensi kompilasi yang sebenarnya, bukan pencarian teks.</summary>
 internal sealed class CandidateIndex
 {
@@ -279,6 +340,25 @@ internal sealed class CandidateIndex
     public List<string> TypesWithMethod(string name) => _methods.TryGetValue(name, out var set) ? set.ToList() : new List<string>();
     public List<string> TypesWithValue(string name) => _values.TryGetValue(name, out var set) ? set.ToList() : new List<string>();
     public List<string> NamespacesForType(string name, int arity) => _types.TryGetValue((name, arity), out var set) ? set.ToList() : new List<string>();
+    private readonly Dictionary<string, List<(string Namespace, string? Receiver)>> _extensions = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, SortedSet<string>> _namespaceTails = new(StringComparer.Ordinal);
+
+    /// <summary>Namespaces (outside the framework) whose last segment is <paramref name="name"/>.</summary>
+    public List<string> NamespacesNamed(string name) => _namespaceTails.TryGetValue(name, out var set) ? set.ToList() : new List<string>();
+
+    /// <summary>Namespaces holding an extension method of this name that accepts the receiver.</summary>
+    public List<string> NamespacesForExtension(string name, ITypeSymbol receiver)
+    {
+        if (!_extensions.TryGetValue(name, out var list)) return new List<string>();
+        var shapes = new HashSet<string>(StringComparer.Ordinal) { "object" };
+        for (ITypeSymbol? t = receiver; t is not null; t = t.BaseType) shapes.Add(t.OriginalDefinition.ToDisplayString(Fq));
+        foreach (var i in receiver.AllInterfaces) shapes.Add(i.OriginalDefinition.ToDisplayString(Fq));
+        var result = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var (ns, shape) in list)
+            if (shape is null || shapes.Contains(shape)) result.Add(ns);
+        return result.ToList();
+    }
+
     public bool Knows(string name) => _methods.ContainsKey(name) || _values.ContainsKey(name) || _types.Keys.Any(k => k.Name == name);
 
     public static CandidateIndex Build(CSharpCompilation compilation, AutoImportConfig config, List<LaiDiagnostic> diagnostics)
@@ -307,15 +387,19 @@ internal sealed class CandidateIndex
             return index;
         }
 
-        foreach (var assembly in AutoImportResolver.AllAssemblies(compilation))
+        foreach (var type in AllTypes(compilation.Assembly.GlobalNamespace)) index.AddType(type, compilation, explicitSource: false);
+        foreach (var reference in compilation.References)
         {
-            if (IsFrameworkAssembly(assembly.Name)) continue;
-            foreach (var type in AllTypes(assembly.GlobalNamespace)) index.AddType(type, compilation, explicitSource: false);
+            if (compilation.GetAssemblyOrModuleSymbol(reference) is not IAssemblySymbol assembly) continue;
+            // The framework offers its types (and extension methods), never its static members:
+            // 'WriteLine(...)' must not start meaning Console, Debug or Trace.
+            bool framework = IsFrameworkAssembly(assembly.Name, (reference as PortableExecutableReference)?.FilePath);
+            foreach (var type in AllTypes(assembly.GlobalNamespace)) index.AddType(type, compilation, explicitSource: false, framework);
         }
         return index;
     }
 
-    private void AddType(INamedTypeSymbol type, CSharpCompilation compilation, bool explicitSource)
+    private void AddType(INamedTypeSymbol type, CSharpCompilation compilation, bool explicitSource, bool framework = false)
     {
         bool own = SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, compilation.Assembly);
         if (type.DeclaredAccessibility != Accessibility.Public && !own) return;
@@ -325,8 +409,24 @@ internal sealed class CandidateIndex
         {
             var key = (type.Name, type.Arity);
             if (!_types.TryGetValue(key, out var namespaces)) _types[key] = namespaces = new SortedSet<string>(StringComparer.Ordinal);
-            namespaces.Add("global::" + type.ContainingNamespace.ToDisplayString());
+            var full = type.ContainingNamespace.ToDisplayString();
+            if (framework && (full.StartsWith("Internal", StringComparison.Ordinal) || full.StartsWith("FxResources", StringComparison.Ordinal))) return;
+            namespaces.Add("global::" + full);
+
+            if (!framework)
+                for (var ns = type.ContainingNamespace; ns is { IsGlobalNamespace: false }; ns = ns.ContainingNamespace)
+                    Add(_namespaceTails, ns.Name, "global::" + ns.ToDisplayString());
+
+            if (type.IsStatic && !type.IsGenericType)
+                foreach (var member in type.GetMembers())
+                    if (member is IMethodSymbol { IsExtensionMethod: true, DeclaredAccessibility: Accessibility.Public } ext && ext.Parameters.Length > 0)
+                    {
+                        if (!_extensions.TryGetValue(ext.Name, out var list)) _extensions[ext.Name] = list = new();
+                        var first = ext.Parameters[0].Type;
+                        list.Add(("global::" + full, first is ITypeParameterSymbol ? null : first.OriginalDefinition.ToDisplayString(Fq)));
+                    }
         }
+        if (framework) return;
 
         // Anggota statis: kelas statis secara bawaan; tipe apa pun bila disebut eksplisit sebagai sumber.
         if (type.IsGenericType || !(type.IsStatic || explicitSource)) return;
@@ -360,8 +460,20 @@ internal sealed class CandidateIndex
             foreach (var type in AllTypes(child)) yield return type;
     }
 
-    private static bool IsFrameworkAssembly(string name) =>
-        name.StartsWith("System", StringComparison.Ordinal)
-        || name.StartsWith("Microsoft.", StringComparison.Ordinal)
-        || name is "mscorlib" or "netstandard" or "WindowsBase";
+    /// <summary>
+    /// A framework assembly comes from a targeting pack or the shared runtime. The name alone does
+    /// not say so: Microsoft.Data.Sqlite is a NuGet package. The name is used only when there is no path.
+    /// </summary>
+    private static bool IsFrameworkAssembly(string name, string? path)
+    {
+        if (path is not null)
+        {
+            var p = path.Replace('\\', '/');
+            return p.Contains("/packs/Microsoft.", StringComparison.OrdinalIgnoreCase)
+                || p.Contains("/shared/Microsoft.", StringComparison.OrdinalIgnoreCase);
+        }
+        return name.StartsWith("System", StringComparison.Ordinal)
+            || name.StartsWith("Microsoft.", StringComparison.Ordinal)
+            || name is "mscorlib" or "netstandard" or "WindowsBase";
+    }
 }

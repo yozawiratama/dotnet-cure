@@ -76,9 +76,9 @@ Check "bahasa: CURE_LANG=id memberi pesan Indonesia" ($r.Out -match "eksperiment
 
     # Nama CLI yang pasti tidak ada: uji ini tidak boleh bergantung pada apakah cure terpasang global.
     $plain = (dotnet build DemoApi\DemoApi.csproj -nologo -v q -p:CureCliCommand=cure-tidak-terpasang 2>&1 | ForEach-Object { "$_" }) -join "`n"
-    Check "CureJson: 'dotnet build' tanpa CLI gagal jelas (LJS9001)" ($LASTEXITCODE -ne 0 -and $plain -match "LJS9001")
-    $plain = (dotnet build DemoApi\DemoApi.csproj -nologo -v q -p:CureCliCommand=cure-tidak-terpasang -p:CureJson=false 2>&1 | ForEach-Object { "$_" }) -join "`n"
-    Check "CureJson=false: build tidak lagi membutuhkan CLI" ($LASTEXITCODE -eq 0) ($plain -split "`n" | Select-String "error" | Select-Object -First 1)
+    Check "tanpa CLI: 'dotnet build' gagal jelas (LAI9001 atau LJS9001)" ($LASTEXITCODE -ne 0 -and $plain -match "LAI9001|LJS9001")
+    $plain = (dotnet build DemoApi\DemoApi.csproj -nologo -v q -p:CureCliCommand=cure-tidak-terpasang -p:CureJson=false -p:CureAutoImport=false 2>&1 | ForEach-Object { "$_" }) -join "`n"
+    Check "CureJson=false + AutoImport mati: build tidak lagi membutuhkan CLI" ($LASTEXITCODE -eq 0) ($plain -split "`n" | Select-String "error" | Select-Object -First 1)
 
     # --- publish: target wajib, NativeAOT, manifest, smoke -----------------------------------
     Push-Location DemoApi

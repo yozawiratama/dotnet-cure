@@ -1,9 +1,13 @@
 # Uji ujung-ke-ujung .NET Cure lewat CLI yang sebenarnya.
-# Pemakaian: pwsh eng/e2e.ps1 [-WorkDir <folder kosong>] [-SkipLinux]
+# Pemakaian: pwsh eng/e2e.ps1 [-WorkDir <folder kosong>] [-SkipLinux] [-Parallel]
+# -Parallel menjalankan keempat bagian bersamaan, masing-masing di foldernya sendiri; pemeriksaannya sama.
 # Setiap pemeriksaan adalah klaim yang bisa gagal; skrip keluar 1 bila ada yang gagal.
 param(
     [string]$WorkDir = (Join-Path ([System.IO.Path]::GetTempPath()) ("cure-e2e-" + [guid]::NewGuid().ToString("N").Substring(0, 8))),
-    [switch]$SkipLinux
+    [switch]$SkipLinux,
+    [switch]$Parallel,
+    [ValidateSet("all", "core", "shop", "imports", "web")][string]$Part = "all",
+    [switch]$NoBuild
 )
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
@@ -21,11 +25,38 @@ function Cure {
     return @{ Code = $LASTEXITCODE; Out = $out }
 }
 
-dotnet build (Join-Path $repo "src\Cure.Cli\Cure.Cli.csproj") -nologo -v q | Out-Null
-if ($LASTEXITCODE -ne 0) { throw "CLI gagal dibangun." }
+function FreePort { $l = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0); $l.Start(); $p = $l.LocalEndpoint.Port; $l.Stop(); $p }
+function Want([string]$name) { $Part -eq "all" -or $Part -eq $name }
+
+if (-not $NoBuild) {
+    dotnet build (Join-Path $repo "src\Cure.Cli\Cure.Cli.csproj") -nologo -v q | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "CLI gagal dibangun." }
+}
+if ($Parallel) {
+    New-Item -ItemType Directory -Force $WorkDir | Out-Null
+    $runs = foreach ($p in "core", "shop", "imports", "web") {
+        $a = @("-NoProfile", "-File", $PSCommandPath, "-NoBuild", "-Part", $p, "-WorkDir", (Join-Path $WorkDir $p))
+        if ($SkipLinux) { $a += "-SkipLinux" }
+        $log = Join-Path $WorkDir "$p.log"
+        $proc = Start-Process pwsh -ArgumentList $a -PassThru -WindowStyle Hidden -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+        [pscustomobject]@{ Part = $p; Process = $proc; Log = $log }
+    }
+    $total = 0; $bad = 0
+    foreach ($run in $runs) {
+        $run.Process.WaitForExit()
+        Get-Content $run.Log, "$($run.Log).err" | Write-Host
+        # Bagian yang mati sebelum mencetak jumlahnya dihitung gagal, bukan dianggap tidak ada.
+        $sum = Select-String -Path $run.Log -Pattern '^(\d+) pemeriksaan, (\d+) gagal'
+        if ($sum) { $total += [int]$sum.Matches[0].Groups[1].Value; $bad += [int]$sum.Matches[0].Groups[2].Value }
+        else { $bad++; Write-Host "GAGAL: bagian '$($run.Part)' berhenti di tengah jalan" }
+    }
+    Write-Host "TOTAL $total pemeriksaan, $bad gagal. Folder kerja: $WorkDir"
+    exit $(if ($bad) { 1 } else { 0 })
+}
 New-Item -ItemType Directory -Force $WorkDir | Out-Null
 Push-Location $WorkDir
 try {
+    if (Want "core") {
     # --- CLI dasar -------------------------------------------------------------------------
     $r = Cure --version;        Check "CLI: --version" ($r.Code -eq 0 -and $r.Out -match "0\.1\.0")
 $r = Cure --version;        Check "bahasa: Inggris adalah default" ($r.Out -match "experimental" -and $r.Out -notmatch "eksperimental")
@@ -71,28 +102,29 @@ Check "bahasa: CURE_LANG=id memberi pesan Indonesia" ($r.Out -match "eksperiment
         Pop-Location
     }
     $r = Cure new api DemoApi;  Check "new: menolak menimpa folder yang ada" ($r.Code -ne 0)
-    $plain = (dotnet build DemoWorker\DemoWorker.csproj -nologo -v q 2>&1 | ForEach-Object { "$_" }) -join "`n"
+    $plain = (dotnet build DemoWorker\DemoWorker.csproj -nologo -v q "-p:CureCliCommand=$cure" 2>&1 | ForEach-Object { "$_" }) -join "`n"
     Check "proyek hasil templat tetap bisa dibangun 'dotnet build' biasa" ($LASTEXITCODE -eq 0)
 
     # Nama CLI yang pasti tidak ada: uji ini tidak boleh bergantung pada apakah cure terpasang global.
     $plain = (dotnet build DemoApi\DemoApi.csproj -nologo -v q -p:CureCliCommand=cure-tidak-terpasang 2>&1 | ForEach-Object { "$_" }) -join "`n"
     Check "tanpa CLI: 'dotnet build' gagal jelas (LAI9001 atau LJS9001)" ($LASTEXITCODE -ne 0 -and $plain -match "LAI9001|LJS9001")
-    $plain = (dotnet build DemoApi\DemoApi.csproj -nologo -v q -p:CureCliCommand=cure-tidak-terpasang -p:CureJson=false -p:CureAutoImport=false 2>&1 | ForEach-Object { "$_" }) -join "`n"
+    $plain = (dotnet build DemoApi\DemoApi.csproj -nologo -v q -p:CureCliCommand=cure-tidak-terpasang -p:CureJson=false -p:CureWire=false -p:CureAutoImport=false 2>&1 | ForEach-Object { "$_" }) -join "`n"
     Check "CureJson=false + AutoImport mati: build tidak lagi membutuhkan CLI" ($LASTEXITCODE -eq 0) ($plain -split "`n" | Select-String "error" | Select-Object -First 1)
 
     # --- publish: target wajib, NativeAOT, manifest, smoke -----------------------------------
     Push-Location DemoApi
     $r = Cure publish;          Check "publish tanpa --target = exit 2" ($r.Code -eq 2)
     # cure dev: aplikasi hasil templat benar-benar menyala dan menjawab.
-    $env:ASPNETCORE_URLS = "http://127.0.0.1:5199"
+    $devPort = FreePort
+    $env:ASPNETCORE_URLS = "http://127.0.0.1:$devPort"
     $dev = Start-Process $cure -ArgumentList "dev" -PassThru -WindowStyle Hidden -RedirectStandardOutput "$WorkDir\dev.out" -RedirectStandardError "$WorkDir\dev.err"
     $env:ASPNETCORE_URLS = $null
     $up = $false; $body = ""; $http = [System.Net.Http.HttpClient]::new(); $clock = [System.Diagnostics.Stopwatch]::StartNew()
     while ($clock.Elapsed.TotalSeconds -lt 90 -and -not $dev.HasExited) {
-        try { if ($http.GetAsync("http://127.0.0.1:5199/health/live").GetAwaiter().GetResult().IsSuccessStatusCode) { $up = $true; break } } catch { }
+        try { if ($http.GetAsync("http://127.0.0.1:$devPort/health/live").GetAwaiter().GetResult().IsSuccessStatusCode) { $up = $true; break } } catch { }
         Start-Sleep -Milliseconds 500
     }
-    if ($up) { try { $body = $http.GetStringAsync("http://127.0.0.1:5199/").GetAwaiter().GetResult() } catch { $body = "$_" } }
+    if ($up) { try { $body = $http.GetStringAsync("http://127.0.0.1:$devPort/").GetAwaiter().GetResult() } catch { $body = "$_" } }
     $http.Dispose()
     if (-not $dev.HasExited) { taskkill /PID $dev.Id /T /F | Out-Null }   # hanya pohon proses milik uji ini
     Check "dev: aplikasi templat menyala dan menjawab /health/live" $up
@@ -126,6 +158,8 @@ Check "bahasa: CURE_LANG=id memberi pesan Indonesia" ($r.Out -match "eksperiment
     Check "NativeAOT lintas OS ditolak = exit 4" ($r.Code -eq 4 -and -not (Test-Path "artifacts\publish\linux-x64"))
     Pop-Location
 
+    }
+    if (Want "shop") {
     # --- CureApp: record baru, koleksi, smoke gagal, bersama AutoImport ---------------------
     $r = Cure new api DemoShop --autoimport
     Push-Location DemoShop
@@ -138,12 +172,13 @@ await app.RunAsync();
     Set-Content Item.cs "namespace DemoShop;`npublic record Item(int Id, string Name);"
     $r = Cure build
     Check "CureApp + AutoImport: record baru terbangun tanpa menyentuh context" ($r.Code -eq 0) ($r.Out -split "`n" | Select-String "error" | Select-Object -First 1)
-    $env:ASPNETCORE_URLS = "http://127.0.0.1:5197"
+    $shopPort = FreePort
+    $env:ASPNETCORE_URLS = "http://127.0.0.1:$shopPort"
     $shop = Start-Process dotnet -ArgumentList "bin\Debug\net10.0\DemoShop.dll" -PassThru -WindowStyle Hidden -RedirectStandardOutput "$WorkDir\shop.out" -RedirectStandardError "$WorkDir\shop.err"
     $env:ASPNETCORE_URLS = $null
     $items = ""; $list = ""; $http = [System.Net.Http.HttpClient]::new(); $clock = [System.Diagnostics.Stopwatch]::StartNew()
     while ($clock.Elapsed.TotalSeconds -lt 30 -and -not $shop.HasExited) {
-        try { $items = $http.GetStringAsync("http://127.0.0.1:5197/items").GetAwaiter().GetResult(); $list = $http.GetStringAsync("http://127.0.0.1:5197/list").GetAwaiter().GetResult(); break } catch { Start-Sleep -Milliseconds 300 }
+        try { $items = $http.GetStringAsync("http://127.0.0.1:$shopPort/items").GetAwaiter().GetResult(); $list = $http.GetStringAsync("http://127.0.0.1:$shopPort/list").GetAwaiter().GetResult(); break } catch { Start-Sleep -Milliseconds 300 }
     }
     $http.Dispose()
     if (-not $shop.HasExited) { taskkill /PID $shop.Id /T /F | Out-Null }   # hanya proses milik uji ini
@@ -177,6 +212,8 @@ await app.RunAsync();
     Check "framework-dependent bukan fallback yang sah = exit 2" ($r.Code -eq 2)
     Pop-Location
 
+    }
+    if (Want "core") {
     # --- Linux: self-contained di WSL bersih -------------------------------------------------
     if (-not $SkipLinux) {
         Push-Location DemoApi
@@ -189,6 +226,8 @@ await app.RunAsync();
         Pop-Location
     }
 
+    }
+    if (Want "imports") {
     # --- AutoImport ------------------------------------------------------------------------
     foreach ($n in 1, 2) {
         New-Item -ItemType Directory -Force "Lib$n" | Out-Null
@@ -221,6 +260,7 @@ await app.RunAsync();
     Pop-Location
 
     # --- analyzer dan profil mutu ------------------------------------------------------------
+    if (-not (Test-Path DemoConsole)) { Cure new console DemoConsole | Out-Null }
     Push-Location DemoConsole
     Set-Content Bad.cs 'using System.Threading.Tasks; public static class Bad { public static int Block(Task<int> t) => t.Result; public static async void Fire() { await Task.Yield(); } }'
     $r = Cure build
@@ -230,6 +270,8 @@ await app.RunAsync();
     Check "profil strict: temuan yang sama menggagalkan build" ($r.Code -ne 0 -and $r.Out -match "error CURE1001")
     Check "profil strict: preferensi gaya TIDAK ikut jadi error" ($r.Out -match "warning CA1050" -and $r.Out -notmatch "error CA1050")
     Pop-Location
+    }
+    if (Want "web") {
     # --- full-stack: front end tertanam, klien bertipe, publikasi (butuh Node.js) --------------
     $r = Cure new api DemoSite --web svelte
     Check "full-stack: new --web svelte" ($r.Code -eq 0 -and (Test-Path DemoSite\web\package.json))
@@ -272,6 +314,7 @@ await app.RunAsync();
     $r = Cure build '-p:Configuration=Release' '-p:CureNpmCommand=npm-tidak-terpasang'
     Check "full-stack: proyek tanpa web/ tidak tersentuh (tanpa npm, tanpa cure.gen.ts)" ($r.Code -eq 0 -and -not (Test-Path web))
     Pop-Location
+    }
 }
 finally {
     Pop-Location

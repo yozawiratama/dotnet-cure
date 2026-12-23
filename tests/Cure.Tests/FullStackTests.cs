@@ -11,7 +11,7 @@ public class FullStackTests
 {
     // ---- the typed client ------------------------------------------------------------------
 
-    private static readonly IReadOnlyList<MetadataReference> WebReferences = LoadWebReferences();
+    internal static readonly IReadOnlyList<MetadataReference> WebReferences = LoadWebReferences();
 
     private static IReadOnlyList<MetadataReference> LoadWebReferences()
     {
@@ -31,7 +31,7 @@ public class FullStackTests
         }
     }
 
-    private static string RepoFile(params string[] parts)
+    internal static string RepoFile(params string[] parts)
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Cure.slnx"))) dir = dir.Parent;

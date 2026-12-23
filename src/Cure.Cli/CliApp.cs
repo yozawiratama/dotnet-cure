@@ -62,6 +62,7 @@ public static class CliApp
                 L.T($"write it without quotes: {bare} (or with double quotes when the value has spaces).", $"tulis tanpa kutip: {bare} (atau dengan kutip ganda bila nilainya berspasi)."));
             return ExitCodes.Usage;
         }
+        if (command == "g") command = "generate";
         if (help)
         {
             if (HelpText.Commands.TryGetValue(command, out var text))
@@ -77,6 +78,7 @@ public static class CliApp
             return command switch
             {
                 "new" => NewCommand.Run(rest, console),
+                "generate" => GenerateCommand.Run(rest, console),
                 "add" => await AddCommand.RunAsync(rest, console, ct).ConfigureAwait(false),
                 "list" => ListCommand.Run(rest, console),
                 "dev" => await SdkCommands.DevAsync(rest, console, ct).ConfigureAwait(false),
@@ -90,6 +92,7 @@ public static class CliApp
                 "autoimport" => AutoImportCommand.Run(rest, console),
                 "json" => JsonCommand.Run(rest, console),
                 "api" => ApiCommand.Run(rest, console),
+                "wire" => WireCommand.Run(rest, console),
                 _ => Unknown(command, console),
             };
         }
@@ -100,9 +103,9 @@ public static class CliApp
         }
     }
 
-    /// <summary>Commands a person types. The three the build calls (autoimport, json, api) are left out.</summary>
+    /// <summary>Commands a person types. The four the build calls (autoimport, json, api, wire) are left out.</summary>
     public static readonly string[] PublicCommands =
-        { "new", "add", "list", "dev", "build", "test", "publish", "smoke", "doctor", "diagnostics", "benchmark", "help" };
+        { "new", "generate", "add", "list", "dev", "build", "test", "publish", "smoke", "doctor", "diagnostics", "benchmark", "help" };
 
     // Words people bring from other tools. They are only named in the message; nothing is run for them.
     private static readonly Dictionary<string, string> KnownElsewhere = new(StringComparer.OrdinalIgnoreCase)
@@ -115,13 +118,6 @@ public static class CliApp
     private static int Unknown(string command, CureConsole console)
     {
         string see = L.T($"list the commands with '{ProductInfo.CommandName} help'.", $"lihat daftar perintah dengan '{ProductInfo.CommandName} help'.");
-        if (command is "generate" or "g")
-        {
-            console.Error(
-                L.T($"'{command}' is planned but is not in this version.", $"'{command}' sudah direncanakan tetapi belum ada di versi ini."), see);
-            return ExitCodes.Usage;
-        }
-
         var near = KnownElsewhere.TryGetValue(command, out var same)
             ? new List<string> { same }
             : PublicCommands.Where(c => Words.Distance(c, command.ToLowerInvariant()) <= 2).ToList();
@@ -202,6 +198,7 @@ internal static class HelpText
 
         Commands:
           new [api|worker|console] [name]   Create a new project; asks for what is missing
+          generate [kind] [name]            Create a model, service, endpoint, ... in its place (short: g)
           add [name|package-id]             Add a NuGet package; without a name, pick from the list
           list [--all]                      Packages in this project (--all: every short name, marked)
           dev                               Run the application; for an API: r restart, o browser, q quit
@@ -233,6 +230,7 @@ internal static class HelpText
 
         Perintah:
           new [api|worker|console] [nama]   Buat proyek baru; bertanya bila ada yang kurang
+          generate [jenis] [nama]           Buat model, service, endpoint, ... di tempatnya (singkat: g)
           add [nama|id-paket]               Tambah paket NuGet; tanpa nama, pilih dari daftar
           list [--all]                      Paket di proyek ini (--all: semua nama pendek, bertanda)
           dev                               Jalankan aplikasi; untuk API: r ulang, o browser, q keluar
@@ -259,6 +257,24 @@ internal static class HelpText
 
     private static readonly Dictionary<string, string> CommandsEn = new(StringComparer.Ordinal)
     {
+        ["generate"] = $"""
+            {C} generate [model|service|endpoint|worker|command|feature] [name] [--project <csproj>] [--dry-run]
+            {C} g ...
+
+            Creates new files in the folder of the feature. 'Todo' goes to Todo/; 'Billing/Invoice'
+            goes to Billing/. It works from any folder inside the project.
+              model      Todo.cs            every kind of project
+              service    TodoService.cs     every kind of project
+              endpoint   TodoEndpoints.cs   api
+              worker     TodoWorker.cs      api and worker
+              command    TodoCommand.cs     console
+              feature    the model, the service, and the part that fits this project
+            Existing files are never changed or overwritten. In api and worker projects the build
+            registers what is marked [Service], [Worker] or [Endpoints], and stops when a service
+            needs something that nothing provides.
+              --dry-run   Show what would be created and write nothing.
+            At a terminal, a missing kind or name is asked for.
+            """,
         ["new"] = $"""
             {C} new [api|worker|console] [name] [--output <dir>] [--web <svelte|react>] [--no-autoimport]
 
@@ -387,10 +403,35 @@ internal static class HelpText
             Writes web/src/cure.gen.ts: one typed function per endpoint and one subscription
             per publication. An address that is not a constant is reported and left out.
             """,
+        ["wire"] = $"""
+            {C} wire resolve --rsp <file>
+
+            Called by the Cure.App build target in api and worker projects. Writes the registration
+            of every [Service], [Worker] and [Endpoints], and checks that each service can be
+            created. Opt out with <CureWire>false</CureWire>.
+            """,
     };
 
     private static readonly Dictionary<string, string> CommandsId = new(StringComparer.Ordinal)
     {
+        ["generate"] = $"""
+            {C} generate [model|service|endpoint|worker|command|feature] [nama] [--project <csproj>] [--dry-run]
+            {C} g ...
+
+            Membuat berkas baru di folder fiturnya. 'Todo' masuk ke Todo/; 'Billing/Invoice'
+            masuk ke Billing/. Bisa dijalankan dari folder mana pun di dalam proyek.
+              model      Todo.cs            semua jenis proyek
+              service    TodoService.cs     semua jenis proyek
+              endpoint   TodoEndpoints.cs   api
+              worker     TodoWorker.cs      api dan worker
+              command    TodoCommand.cs     console
+              feature    model, service, dan bagian yang cocok dengan proyek ini
+            Berkas yang sudah ada tidak pernah diubah atau ditimpa. Di proyek api dan worker, build
+            mendaftarkan yang bertanda [Service], [Worker] atau [Endpoints], dan berhenti bila sebuah
+            service butuh sesuatu yang tidak disediakan siapa pun.
+              --dry-run   Tampilkan yang akan dibuat tanpa menulis apa pun.
+            Di terminal, jenis atau nama yang kurang akan ditanyakan.
+            """,
         ["new"] = $"""
             {C} new [api|worker|console] [nama] [--output <dir>] [--web <svelte|react>] [--no-autoimport]
 
@@ -518,6 +559,13 @@ internal static class HelpText
             Dipanggil oleh target build Cure.Web bila proyek punya front end di web/.
             Menulis web/src/cure.gen.ts: satu fungsi bertipe per endpoint dan satu langganan
             per publikasi. Alamat yang bukan konstanta dilaporkan dan tidak diikutkan.
+            """,
+        ["wire"] = $"""
+            {C} wire resolve --rsp <file>
+
+            Dipanggil oleh target build Cure.App di proyek api dan worker. Menulis pendaftaran setiap
+            [Service], [Worker] dan [Endpoints], dan memeriksa apakah setiap service bisa dibuat.
+            Matikan dengan <CureWire>false</CureWire>.
             """,
     };
 }

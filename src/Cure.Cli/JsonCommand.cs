@@ -29,7 +29,7 @@ public static class JsonCommand
             return ExitCodes.Usage;
         }
 
-        var result = JsonContextWriter.Write(request.Sources, request.Defines);
+        var result = JsonContextWriter.Write(request.Sources, request.Defines, web: request.Kind == "web");
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(request.OutputPath))!);
         // Write only when changed, so incremental builds are not triggered for nothing.
         if (!File.Exists(request.OutputPath) || File.ReadAllText(request.OutputPath) != result.GeneratedSource)

@@ -37,6 +37,7 @@ CLI hasil build: `src/Cure.Cli/bin/Debug/net10.0/cure.exe`.
 |---|---|
 | `cure new api\|worker\|console <Nama> [--autoimport]` | proyek baru yang langsung bisa dibangun |
 | `cure dev` / `build` / `test` | meneruskan ke `dotnet watch` / `build` / `test` |
+| `cure generate <jenis> <nama>` | buat berkas fitur di tempatnya; build yang mendaftarkan dan memeriksanya (singkat: `cure g`) |
 | `cure publish --target <rid>` | publish NativeAOT, manifest `cure-publish.json`, laporan ukuran |
 | `cure smoke --publish-dir <dir>` | menjalankan artefak di lingkungan tanpa .NET |
 | `cure doctor` | memeriksa SDK, toolchain, WSL, Docker |

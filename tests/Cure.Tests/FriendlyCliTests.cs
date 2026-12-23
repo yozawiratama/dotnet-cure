@@ -98,16 +98,6 @@ public class FriendlyCliTests
         Assert.Contains("cure help", err);
     }
 
-    [Theory]
-    [InlineData("generate")]
-    [InlineData("g")]
-    public async Task Generate_says_it_is_planned_and_does_nothing(string command)
-    {
-        var (code, _, err) = await Run(null, command, "model", "Task");
-        Assert.Equal(ExitCodes.Usage, code);
-        Assert.Contains("planned", err);
-    }
-
     // ---- cure new, interactive -------------------------------------------------------------
 
     [Fact]

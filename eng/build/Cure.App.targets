@@ -3,15 +3,20 @@
     Cure.App: the pieces that keep Program.cs short.
       1. cure/CureApp.cs is compiled into web projects and cure/CureApp.Worker.cs into worker
          projects (CureApp.Build).
-      2. In web projects, before C# compilation, 'cure json resolve' writes the System.Text.Json context for every
-         record in the project into obj/. Opt out with <CureJson>false</CureJson>.
+      2. Before C# compilation, 'cure json resolve' writes the System.Text.Json context for every record in
+         the project into obj/. Opt out with <CureJson>false</CureJson>.
+      3. In web and worker projects, 'cure wire resolve' registers every [Service], [Worker] and [Endpoints]
+         and checks that each service can be created. Opt out with <CureWire>false</CureWire>.
     When the 'cure' CLI is missing the build FAILS with a clear message; it never silently reuses an old result.
     Import this file after Cure.AutoImport.targets.
   -->
   <PropertyGroup>
     <CureCliCommand Condition="'$(CureCliCommand)' == ''">cure</CureCliCommand>
     <CureApp Condition="'$(CureApp)' == '' and ('$(UsingMicrosoftNETSdkWeb)' == 'true' or '$(UsingMicrosoftNETSdkWorker)' == 'true')">true</CureApp>
-    <CureJson Condition="'$(CureJson)' == '' and '$(CureApp)' == 'true' and '$(UsingMicrosoftNETSdkWeb)' == 'true'">true</CureJson>
+    <CureJson Condition="'$(CureJson)' == ''">true</CureJson>
+    <CureWire Condition="'$(CureWire)' == '' and '$(CureApp)' == 'true'">true</CureWire>
+    <_CureJsonKind>plain</_CureJsonKind>
+    <_CureJsonKind Condition="'$(CureApp)' == 'true' and '$(UsingMicrosoftNETSdkWeb)' == 'true'">web</_CureJsonKind>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(CureApp)' == 'true' and '$(UsingMicrosoftNETSdkWeb)' == 'true'">
@@ -21,6 +26,11 @@
   </ItemGroup>
   <ItemGroup Condition="'$(CureApp)' == 'true' and '$(UsingMicrosoftNETSdkWeb)' != 'true' and '$(UsingMicrosoftNETSdkWorker)' == 'true'">
     <Compile Include="$(MSBuildThisFileDirectory)CureApp.Worker.cs" Link="cure\CureApp.Worker.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(CureWire)' == 'true'">
+    <!-- [Service], [Worker], [Endpoints]. Not compiled when CureWire is off: a mark nobody reads must not compile. -->
+    <Compile Include="$(MSBuildThisFileDirectory)CureWire.cs" Link="cure\CureWire.cs" />
   </ItemGroup>
 
   <Target Name="CureJsonResolve"
@@ -34,6 +44,7 @@
     </PropertyGroup>
     <ItemGroup>
       <_CureJsonRspLine Include="out=$(CureJsonOutput)" />
+      <_CureJsonRspLine Include="kind=$(_CureJsonKind)" />
       <_CureJsonRspLine Include="define=$([MSBuild]::Escape('$(DefineConstants)'))" />
       <_CureJsonRspLine Include="@(Compile->'src=%(FullPath)')" />
     </ItemGroup>
@@ -62,6 +73,50 @@
     </PropertyGroup>
     <ItemGroup Condition="Exists('$(CureJsonOutput)')">
       <Compile Include="$(CureJsonOutput)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="CureWireResolve"
+          BeforeTargets="CoreCompile"
+          DependsOnTargets="ResolveReferences;GenerateGlobalUsings;CureAutoImportResolve;CureJsonResolve"
+          Condition="'$(CureWire)' == 'true' and '$(DesignTimeBuild)' != 'true'">
+    <PropertyGroup>
+      <CureWireOutput>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)CureWiring.g.cs</CureWireOutput>
+      <CureWireOutput Condition="$([System.IO.Path]::IsPathRooted('$(IntermediateOutputPath)'))">$(IntermediateOutputPath)CureWiring.g.cs</CureWireOutput>
+      <CureWireRsp>$([System.IO.Path]::GetDirectoryName('$(CureWireOutput)'))\cure-wire.rsp</CureWireRsp>
+    </PropertyGroup>
+    <ItemGroup>
+      <_CureWireRspLine Include="out=$(CureWireOutput)" />
+      <_CureWireRspLine Include="assembly=$(AssemblyName)" />
+      <_CureWireRspLine Include="define=$([MSBuild]::Escape('$(DefineConstants)'))" />
+      <_CureWireRspLine Include="@(Compile->'src=%(FullPath)')" />
+      <_CureWireRspLine Include="@(ReferencePath->'ref=%(FullPath)')" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(CureWireRsp)" Lines="@(_CureWireRspLine)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <!-- The command owns its output: it keeps it when nothing changed and deletes it when the check fails. -->
+    <Exec Command="$(CureCliCommand) wire resolve --rsp &quot;$(CureWireRsp)&quot;" IgnoreExitCode="true">
+      <Output TaskParameter="ExitCode" PropertyName="_CureWireExit" />
+    </Exec>
+    <Error Condition="'$(_CureWireExit)' == '9009' or '$(_CureWireExit)' == '127'"
+           Code="CWI9001"
+           Text="This project lets Cure register its services but the CLI '$(CureCliCommand)' was not found. Install the cure CLI or set the CureCliCommand property, then run 'cure build'. The build stops so that a program without its services is never produced silently." />
+    <Error Condition="'$(_CureWireExit)' != '0'" Code="CWI9002"
+           Text="'cure wire resolve' failed (code $(_CureWireExit)). See the CWI diagnostics above." />
+    <ItemGroup Condition="Exists('$(CureWireOutput)')">
+      <Compile Include="$(CureWireOutput)" />
+      <FileWrites Include="$(CureWireOutput);$(CureWireRsp);$(CureWireRsp).stamp" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="CureWireDesignTime"
+          BeforeTargets="CoreCompile"
+          Condition="'$(CureWire)' == 'true' and '$(DesignTimeBuild)' == 'true'">
+    <PropertyGroup>
+      <CureWireOutput>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)CureWiring.g.cs</CureWireOutput>
+      <CureWireOutput Condition="$([System.IO.Path]::IsPathRooted('$(IntermediateOutputPath)'))">$(IntermediateOutputPath)CureWiring.g.cs</CureWireOutput>
+    </PropertyGroup>
+    <ItemGroup Condition="Exists('$(CureWireOutput)')">
+      <Compile Include="$(CureWireOutput)" />
     </ItemGroup>
   </Target>
 </Project>

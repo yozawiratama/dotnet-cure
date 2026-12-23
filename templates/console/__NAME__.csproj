@@ -15,5 +15,7 @@
   </PropertyGroup>
 
   <Import Project="cure\Cure.AutoImport.targets" Condition="Exists('cure\Cure.AutoImport.targets')" />
+  <!-- CureJsonContext: JSON for every record, without reflection. Opt out with <CureJson>false</CureJson>. -->
+  <Import Project="cure\Cure.App.targets" Condition="Exists('cure\Cure.App.targets')" />
 
 </Project>

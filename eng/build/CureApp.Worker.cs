@@ -35,9 +35,17 @@ internal static partial class CureApp
         if (args.Contains(SmokeArgument, StringComparer.Ordinal))
             builder.Services.AddHostedService<SmokeProbe>();
 
+        // Before 'configure', so a registration written by hand has the last word.
+        AddServices(builder.Services);
         configure?.Invoke(builder);
         return builder.Build();
     }
+
+    /// <summary>
+    /// Implemented by the file that <c>cure wire resolve</c> writes into obj/ before compilation: one
+    /// line for every [Service] and [Worker]. Without them this call compiles away.
+    /// </summary>
+    static partial void AddServices(IServiceCollection services);
 
     /// <summary>
     /// The process exit code is the result: 0 only after every hosted service has started.

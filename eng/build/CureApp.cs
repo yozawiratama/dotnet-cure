@@ -42,10 +42,13 @@ internal static partial class CureApp
             builder.Services.AddHostedService<SmokeProbe>();
         }
 
+        // Before 'configure', so a registration written by hand has the last word.
+        AddServices(builder.Services);
         configure?.Invoke(builder);
 
         var app = builder.Build();
         app.MapHealthChecks(LivePath);
+        MapEndpoints(app);
         MapWeb(app);
         return app;
     }
@@ -62,6 +65,15 @@ internal static partial class CureApp
     /// in web/. It serves the files embedded from web/dist. Without it this call compiles away.
     /// </summary>
     static partial void MapWeb(WebApplication app);
+
+    /// <summary>
+    /// Implemented by the file that <c>cure wire resolve</c> writes into obj/ before compilation: one
+    /// line for every [Service] and [Worker]. Without them this call compiles away.
+    /// </summary>
+    static partial void AddServices(IServiceCollection services);
+
+    /// <summary>Like <see cref="AddServices"/>: one line for every class marked [Endpoints].</summary>
+    static partial void MapEndpoints(WebApplication app);
 
     /// <summary>
     /// The process exit code is the result: 0 only after <c>/health/live</c> answered with success.

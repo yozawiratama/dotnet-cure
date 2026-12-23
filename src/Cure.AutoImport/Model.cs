@@ -74,6 +74,9 @@ public sealed class AutoImportRequest
     public AutoImportMode Mode { get; init; } = AutoImportMode.Strict;
     public string AssemblyName { get; init; } = "CureAutoImportProbe";
     public string? OutputPath { get; init; }
+
+    /// <summary>"web" when the JSON context is plugged into the HTTP options, "plain" otherwise.</summary>
+    public string Kind { get; init; } = "web";
 }
 
 public sealed record ResolvedImport(string Identifier, string File, int Line, string Origin);
@@ -91,7 +94,7 @@ public static class ResponseFile
         var sources = new List<SourceInput>();
         var references = new List<MetadataReference>();
         var defines = new List<string>();
-        string? output = null, configPath = null, assembly = null;
+        string? output = null, configPath = null, assembly = null, kind = "web";
         AutoImportMode? modeOverride = null;
 
         foreach (var raw in File.ReadAllLines(path))
@@ -108,6 +111,7 @@ public static class ResponseFile
                 case "out": output = value; break;
                 case "config": configPath = value; break;
                 case "assembly": assembly = value; break;
+                case "kind": kind = value; break;
                 case "mode":
                     if (value.Equals("diagnostic", StringComparison.OrdinalIgnoreCase)) modeOverride = AutoImportMode.Diagnostic;
                     else if (value.Equals("strict", StringComparison.OrdinalIgnoreCase)) modeOverride = AutoImportMode.Strict;
@@ -137,6 +141,7 @@ public static class ResponseFile
             Mode = modeOverride ?? config.Mode,
             AssemblyName = assembly ?? "CureAutoImportProbe",
             OutputPath = output,
+            Kind = kind,
         };
     }
 }

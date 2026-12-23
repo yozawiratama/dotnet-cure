@@ -6,6 +6,7 @@
   "publisher": "cure-experimental",
   "license": "MIT",
   "private": true,
+  "repository": { "type": "git", "url": "https://github.com/yozawiratama/dotnet-cure.git", "directory": "editors/vscode" },
   "engines": { "vscode": "^1.90.0" },
   "categories": ["Other", "Snippets"],
   "main": "./extension.js",

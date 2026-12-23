@@ -8,6 +8,8 @@
     <ToolCommandName>cure</ToolCommandName>
     <PackageId>$(CureProductName)</PackageId>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Templat front end membawa .gitignore; bawaan NuGet membuang berkas berawalan titik. -->
+    <NoDefaultExcludes>true</NoDefaultExcludes>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Cure.Core\Cure.Core.csproj" />

@@ -187,13 +187,15 @@ cure publish --target win-x64      # on Windows
 cure publish --target linux-x64    # on Linux
 ```
 
-The result is a native program, a manifest of what it needs, and a size report. No .NET is needed on the
-machine that runs it.
+The result is a native program, a manifest of what it needs, and a size report. The machine that runs it
+needs no .NET; a Linux machine does need libicu and OpenSSL, and the manifest says so.
 
-| Publish folder of the sample API | Size |
+| The sample API, without debug symbols | Size |
 |---|---|
 | NativeAOT, the default | about 12.5 MB |
 | Self-contained .NET | about 105 MB |
+
+Debug symbols are written next to the program as separate, larger files. You do not have to ship them.
 
 ## What is in the box
 

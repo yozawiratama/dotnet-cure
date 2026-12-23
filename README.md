@@ -34,10 +34,10 @@ It is still plain C# and ASP.NET Core. No new language, no new runtime, no fork.
 ## Why
 
 - **Easy to create.** `cure generate` puts files where they belong. You never edit a registration list.
-- **Simple to read.** What Cure adds is ordinary source code in one `cure/` folder. Delete it and you
-  have a plain .NET project again.
-- **Strict to build.** A missing service, a wrong lifetime, or a blocked thread stops the build instead
-  of surprising you in production.
+- **Simple to read.** What Cure adds sits in one `cure/` folder: C# and MSBuild files you can open, plus
+  the analyzers. Plain `dotnet` commands keep working.
+- **Strict to build.** A missing service or a wrong lifetime stops the build instead of surprising you in
+  production. A blocked thread is flagged too, and the strict profile turns it into an error.
 - **Honest to ship.** NativeAOT comes first. If your code is not ready for it, the publish fails and says
   why. It never switches mode behind your back.
 

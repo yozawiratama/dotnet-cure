@@ -34,10 +34,10 @@ Ini tetap C# dan ASP.NET Core biasa. Bukan bahasa baru, bukan runtime baru, buka
 ## Kenapa
 
 - **Mudah dibuat.** `cure generate` menaruh berkas di tempatnya. Kamu tidak pernah menyunting daftar pendaftaran.
-- **Sederhana dibaca.** Yang ditambahkan Cure hanya kode biasa di satu folder `cure/`. Hapus folder itu dan
-  proyekmu kembali menjadi .NET polos.
-- **Ketat saat di-build.** Service yang hilang, umur service yang salah, atau thread yang terblokir
-  menghentikan build, bukan mengejutkanmu di produksi.
+- **Sederhana dibaca.** Yang ditambahkan Cure ada di satu folder `cure/`: berkas C# dan MSBuild yang bisa kamu
+  buka, ditambah analyzer-nya. Perintah `dotnet` biasa tetap bekerja.
+- **Ketat saat di-build.** Service yang hilang atau umur service yang salah menghentikan build, bukan
+  mengejutkanmu di produksi. Thread yang terblokir juga ditandai, dan profil ketat menjadikannya error.
 - **Jujur saat dirilis.** NativeAOT didahulukan. Kalau kodemu belum siap, publish gagal dan menyebut
   sebabnya. Modenya tidak pernah diganti diam-diam.
 

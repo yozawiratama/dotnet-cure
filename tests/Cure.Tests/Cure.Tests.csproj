@@ -22,6 +22,11 @@
     <ProjectReference Include="..\..\src\Cure.Generators\Cure.Generators.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The live publications that ship as source are run here as they are. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Compile Include="..\..\eng\build\CureLive.cs" Link="Shipped\CureLive.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

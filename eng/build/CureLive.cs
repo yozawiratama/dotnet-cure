@@ -118,14 +118,15 @@ internal sealed class Publication<T>
             return;
         }
 
-        using var socket = await context.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false);
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, _lifetime.ApplicationStopping);
         var subscriber = new Subscriber();
-        // Registered before the snapshot is read: an item sent meanwhile waits in the queue
-        // instead of being lost.
+        // Registered before the handshake is answered: the browser may see the connection open
+        // before this method continues, and an item sent meanwhile waits in the queue instead of
+        // being lost.
         Add(subscriber);
         try
         {
+            using var socket = await context.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false);
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, _lifetime.ApplicationStopping);
             if (_snapshot is not null)
             {
                 foreach (var item in _snapshot())

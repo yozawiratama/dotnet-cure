@@ -9,7 +9,7 @@ $env:CureCliCommand = $cure   # target build memanggil CLI yang diuji, bukan yan
 New-Item -ItemType Directory -Force $WorkDir | Out-Null
 
 # Generasi: sebelum CureApp, sesudah CureApp, dan sebelum cure generate (sudah ada front end).
-$generations = [ordered]@{ g1 = "6818a75"; g2 = "efb90e7"; g3 = "dac8064" }
+$generations = [ordered]@{ g1 = "107f302"; g2 = "df531da"; g3 = "6c3289f" }
 foreach ($g in $generations.Keys) {
     $src = Join-Path $WorkDir "src-$g"
     New-Item -ItemType Directory -Force $src | Out-Null

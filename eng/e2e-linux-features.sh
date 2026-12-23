@@ -124,8 +124,8 @@ case_upgrade() { # $1 = nama generasi, $2 = commit, $3 = jenis
 # Dua sekaligus: NativeAOT memakan memori, dan mesin uji bisa kecil.
 run() { local n=$1; shift; "$@" >"$OUT/log/$n.result" 2>&1; }
 rm -f "$OUT"/log/*.result
-( run site case_site; run worker case_generate worker; run g1a case_upgrade g1 6818a75 api; run g2a case_upgrade g2 efb90e7 api ) &
-( run console case_generate console; run react case_react; run devweb case_dev_web; run dev case_dev; run g1w case_upgrade g1 6818a75 worker; run g3w case_upgrade g3 dac8064 worker ) &
+( run site case_site; run worker case_generate worker; run g1a case_upgrade g1 107f302 api; run g2a case_upgrade g2 df531da api ) &
+( run console case_generate console; run react case_react; run devweb case_dev_web; run dev case_dev; run g1w case_upgrade g1 107f302 worker; run g3w case_upgrade g3 6c3289f worker ) &
 wait
 cat "$OUT"/log/*.result
 total=$(cat "$OUT"/log/*.result | grep -cE '^(LULUS|GAGAL)'); bad=$(cat "$OUT"/log/*.result | grep -c '^GAGAL')

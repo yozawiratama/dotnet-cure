@@ -29,6 +29,62 @@ public static partial class DevSession
             ? uri.ToString() : null;
     }
 
+    [GeneratedRegex(@"^\[web\].*Local:\s+(https?://\S+)")]
+    private static partial Regex WebRegex();
+
+    [GeneratedRegex(@"\x1B\[[0-9;]*[A-Za-z]")]
+    private static partial Regex AnsiRegex();
+
+    /// <summary>The address in the "Local:" line of the front-end dev server, when it is a local http(s) URL.</summary>
+    public static string? WebUrl(string line)
+    {
+        // Vite colours the address even when its output is piped, and makes the port bold.
+        var m = WebRegex().Match(AnsiRegex().Replace(line, ""));
+        if (!m.Success) return null;
+        return Uri.TryCreate(m.Groups[1].Value, UriKind.Absolute, out var uri)
+            && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps) && uri.IsLoopback
+            ? uri.ToString() : null;
+    }
+
+    /// <summary>Runs the front-end dev server against the API at <paramref name="apiUrl"/>.</summary>
+    public delegate Task<int> WebLauncher(string apiUrl, Action<string> onLine, CancellationToken ct);
+
+    /// <summary>
+    /// The application together with its front-end dev server. The server starts once the
+    /// application reports its address, its lines are marked [web], and it never outlives the
+    /// application: this does not return before both have stopped.
+    /// </summary>
+    public static async Task<int> WithFrontEndAsync(Launcher app, WebLauncher web, Action<string> onLine, CancellationToken ct)
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var gate = new object();
+        Task<int>? webTask = null;
+        bool closed = false;
+        try
+        {
+            return await app(line =>
+            {
+                onLine(line);
+                if (ListeningUrl(line) is not { } api) return;
+                lock (gate)
+                {
+                    if (!closed) webTask ??= web(api, text => onLine("[web] " + text), stop.Token);
+                }
+            }, stop.Token).ConfigureAwait(false);
+        }
+        finally
+        {
+            Task<int>? started;
+            lock (gate)
+            {
+                closed = true;
+                started = webTask;
+            }
+            await stop.CancelAsync().ConfigureAwait(false);
+            if (started is not null) await Quietly(started).ConfigureAwait(false);
+        }
+    }
+
     public static async Task<int> RunAsync(
         string projectName, Launcher launch, Func<CancellationToken, Task<char>> readKey,
         Action<string> openBrowser, CureConsole console, CancellationToken ct)
@@ -48,6 +104,14 @@ public static partial class DevSession
                     console.Plain($"  {ProductInfo.CommandName} dev  {projectName}");
                     console.Plain($"  -> {found}");
                     console.Plain($"  {keys}");
+                    console.Plain("");
+                }
+                else if (WebUrl(line) is { } page)
+                {
+                    // The page is what a person opens; from now on 'o' goes there.
+                    Volatile.Write(ref url, page);
+                    console.Plain("");
+                    console.Plain($"  -> {page}  " + L.T("(front end: open this one)", "(front end: buka yang ini)"));
                     console.Plain("");
                 }
             }, run.Token);

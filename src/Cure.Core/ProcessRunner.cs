@@ -20,7 +20,8 @@ public static class ProcessRunner
         Action<string>? onLine = null,
         IReadOnlyDictionary<string, string?>? environment = null,
         CancellationToken cancellationToken = default,
-        bool redirectInput = false)
+        bool redirectInput = false,
+        System.Text.Encoding? outputEncoding = null)
     {
         var psi = new ProcessStartInfo(fileName)
         {
@@ -32,6 +33,12 @@ public static class ProcessRunner
             RedirectStandardInput = redirectInput,
         };
         if (workingDirectory is not null) psi.WorkingDirectory = workingDirectory;
+        // A child that writes UTF-8 whatever the console code page is (Node.js does) says so here.
+        if (outputEncoding is not null)
+        {
+            psi.StandardOutputEncoding = outputEncoding;
+            psi.StandardErrorEncoding = outputEncoding;
+        }
         foreach (var a in arguments) psi.ArgumentList.Add(a);
         // Target MSBuild Cure.AutoImport memanggil balik CLI ini. Jalurnya diwariskan lewat
         // variabel lingkungan (MSBuild membacanya sebagai properti), jadi 'cure build' bekerja

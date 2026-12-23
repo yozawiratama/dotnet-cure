@@ -13,7 +13,7 @@
     <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
     <CureAutoImport>__AUTOIMPORT__</CureAutoImport>
     <CureEmitBuildInfo>true</CureEmitBuildInfo>
-    <DefaultItemExcludes>$(DefaultItemExcludes);artifacts\**;cure\**;tests\**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);artifacts\**;cure\**;tests\**;web\**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>
@@ -24,5 +24,7 @@
   <Import Project="cure\Cure.AutoImport.targets" Condition="Exists('cure\Cure.AutoImport.targets')" />
   <!-- CureApp.Build and the generated JSON context. Opt out of the latter with <CureJson>false</CureJson>. -->
   <Import Project="cure\Cure.App.targets" Condition="Exists('cure\Cure.App.targets')" />
+  <!-- A front end in web/: typed client on every build, embedded into the program in Release. Inert without web/. -->
+  <Import Project="cure\Cure.Web.targets" Condition="Exists('cure\Cure.Web.targets')" />
 
 </Project>

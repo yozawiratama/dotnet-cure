@@ -16,6 +16,8 @@
 
   <ItemGroup Condition="'$(CureApp)' == 'true' and '$(UsingMicrosoftNETSdkWeb)' == 'true'">
     <Compile Include="$(MSBuildThisFileDirectory)CureApp.cs" Link="cure\CureApp.cs" />
+    <!-- app.Publish<T>(path): publish and subscribe over a WebSocket. Unused code is trimmed away. -->
+    <Compile Include="$(MSBuildThisFileDirectory)CureLive.cs" Link="cure\CureLive.cs" />
   </ItemGroup>
   <ItemGroup Condition="'$(CureApp)' == 'true' and '$(UsingMicrosoftNETSdkWeb)' != 'true' and '$(UsingMicrosoftNETSdkWorker)' == 'true'">
     <Compile Include="$(MSBuildThisFileDirectory)CureApp.Worker.cs" Link="cure\CureApp.Worker.cs" />

@@ -1,0 +1,13 @@
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, sans-serif; line-height: 1.5; color: #1c1c1c; background: #f6f5f2; }
+main { max-width: 34rem; margin: 0 auto; padding: 2rem 1rem; }
+h1 { margin: 0 0 0.25rem; font-size: 1.6rem; }
+.status { margin: 0 0 1.5rem; color: #5b5b5b; }
+form { display: flex; gap: 0.5rem; }
+input { flex: 1; min-height: 44px; padding: 0 0.75rem; font: inherit; border: 1px solid #b9b6ae; border-radius: 6px; background: #fff; }
+button { min-height: 44px; padding: 0 1rem; font: inherit; color: #fff; background: #25557a; border: 0; border-radius: 6px; cursor: pointer; }
+button:disabled { opacity: 0.6; cursor: default; }
+ul { margin: 1.5rem 0 0; padding: 0; list-style: none; }
+li { padding: 0.6rem 0.75rem; margin-bottom: 0.5rem; background: #fff; border: 1px solid #e2dfd8; border-radius: 6px; overflow-wrap: anywhere; }
+.empty { color: #5b5b5b; }
+.error { margin: 0.75rem 0 0; color: #a3261d; }

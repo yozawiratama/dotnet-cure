@@ -89,6 +89,7 @@ public static class CliApp
                 "benchmark" => await SdkCommands.BenchmarkAsync(rest, console, ct).ConfigureAwait(false),
                 "autoimport" => AutoImportCommand.Run(rest, console),
                 "json" => JsonCommand.Run(rest, console),
+                "api" => ApiCommand.Run(rest, console),
                 _ => Unknown(command, console),
             };
         }
@@ -99,7 +100,7 @@ public static class CliApp
         }
     }
 
-    /// <summary>Commands a person types. The two the build calls (autoimport, json) are left out.</summary>
+    /// <summary>Commands a person types. The three the build calls (autoimport, json, api) are left out.</summary>
     public static readonly string[] PublicCommands =
         { "new", "add", "list", "dev", "build", "test", "publish", "smoke", "doctor", "diagnostics", "benchmark", "help" };
 
@@ -259,10 +260,12 @@ internal static class HelpText
     private static readonly Dictionary<string, string> CommandsEn = new(StringComparer.Ordinal)
     {
         ["new"] = $"""
-            {C} new [api|worker|console] [name] [--output <dir>] [--no-autoimport]
+            {C} new [api|worker|console] [name] [--output <dir>] [--web <svelte|react>] [--no-autoimport]
 
             Creates a new project in the folder <name> (or --output). The destination must be empty or absent.
             At a terminal, a missing kind or name is asked for. Without a terminal both are required.
+              --web <framework> For an api: add a front end in web/ (Vite) with a typed client and a
+                                live publication. It is embedded into the program by 'cure publish'.
               --no-autoimport   Create the project with Cure.AutoImport turned off (it is on by default).
             """,
         ["add"] = $"""
@@ -377,15 +380,24 @@ internal static class HelpText
             context that registers every record in the project, so that an API needs no
             hand-written JsonSerializerContext. Opt out with <CureJson>false</CureJson>.
             """,
+        ["api"] = $"""
+            {C} api resolve --rsp <file>
+
+            Called by the Cure.Web build target when the project has a front end in web/.
+            Writes web/src/cure.gen.ts: one typed function per endpoint and one subscription
+            per publication. An address that is not a constant is reported and left out.
+            """,
     };
 
     private static readonly Dictionary<string, string> CommandsId = new(StringComparer.Ordinal)
     {
         ["new"] = $"""
-            {C} new [api|worker|console] [nama] [--output <dir>] [--no-autoimport]
+            {C} new [api|worker|console] [nama] [--output <dir>] [--web <svelte|react>] [--no-autoimport]
 
             Membuat proyek baru di folder <nama> (atau --output). Folder tujuan harus kosong atau belum ada.
             Di terminal, jenis atau nama yang kurang akan ditanyakan. Tanpa terminal keduanya wajib.
+              --web <framework> Untuk api: tambah front end di web/ (Vite) dengan klien bertipe dan
+                                publikasi langsung. 'cure publish' menanamnya ke dalam program.
               --no-autoimport   Buat proyek dengan Cure.AutoImport mati (bawaannya menyala).
             """,
         ["add"] = $"""
@@ -499,6 +511,13 @@ internal static class HelpText
             Dipanggil oleh target build Cure.App. Menulis context source-generation
             System.Text.Json yang mendaftarkan setiap record di proyek, sehingga API tidak
             perlu JsonSerializerContext tulisan tangan. Matikan dengan <CureJson>false</CureJson>.
+            """,
+        ["api"] = $"""
+            {C} api resolve --rsp <file>
+
+            Dipanggil oleh target build Cure.Web bila proyek punya front end di web/.
+            Menulis web/src/cure.gen.ts: satu fungsi bertipe per endpoint dan satu langganan
+            per publikasi. Alamat yang bukan konstanta dilaporkan dan tidak diikutkan.
             """,
     };
 }

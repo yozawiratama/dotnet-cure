@@ -28,20 +28,28 @@ public static partial class SdkCommands
         if (live)
         {
             console.Detail(ProcessRunner.Describe("dotnet", sdkArgs));
-            // Ctrl+C at a terminal is a normal way to leave: the code says "interrupted", no error line.
-            try { return await RunLiveAsync().ConfigureAwait(false); }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested) { return 130; }
+            async Task<int> RunAppAsync(Action<string> onLine, CancellationToken token)
+            {
+                var result = await ProcessRunner.RunAsync("dotnet", sdkArgs, onLine: onLine, cancellationToken: token, redirectInput: true).ConfigureAwait(false);
+                if (!result.Started)
+                    console.Error(L.T("The .NET SDK ('dotnet') was not found on PATH.", "SDK .NET ('dotnet') tidak ditemukan di PATH."));
+                return result.ExitCode;
+            }
+
+            // A front end in web/ runs beside the application, started and stopped with it.
+            string webDir = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(project))!, "web");
+            DevSession.Launcher launcher = File.Exists(Path.Combine(webDir, "package.json"))
+                ? (onLine, token) => DevSession.WithFrontEndAsync(RunAppAsync, (api, webLine, webToken) => FrontEnd.DevAsync(webDir, api, webLine, console, webToken), onLine, token)
+                : RunAppAsync;
 
             Task<int> RunLiveAsync() => DevSession.RunAsync(
                 Path.GetFileNameWithoutExtension(project),
-                async (onLine, token) =>
-                {
-                    var result = await ProcessRunner.RunAsync("dotnet", sdkArgs, onLine: onLine, cancellationToken: token, redirectInput: true).ConfigureAwait(false);
-                    if (!result.Started)
-                        console.Error(L.T("The .NET SDK ('dotnet') was not found on PATH.", "SDK .NET ('dotnet') tidak ditemukan di PATH."));
-                    return result.ExitCode;
-                },
+                launcher,
                 DevSession.ReadKeyAsync, url => DevSession.OpenBrowser(url, console), console, ct);
+
+            // Ctrl+C at a terminal is a normal way to leave: the code says "interrupted", no error line.
+            try { return await RunLiveAsync().ConfigureAwait(false); }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { return 130; }
         }
         return await RunSdkAsync(sdkArgs, console, ct, L.T("The application exited with a non-zero code.", "Aplikasi berhenti dengan kode bukan nol."),
             L.T("read the error above; if the build failed, run 'cure build' for the details.", "baca pesan error di atas; bila build gagal, jalankan 'cure build' untuk rinciannya.")).ConfigureAwait(false);

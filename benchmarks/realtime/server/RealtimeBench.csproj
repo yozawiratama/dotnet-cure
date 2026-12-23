@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- One server, two modes: `cure` (cure/CureLive.cs, a plain WebSocket) and `signalr` (a hub). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ServerGarbageCollector>false</ServerGarbageCollector>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\eng\build\CureLive.cs" Link="cure\CureLive.cs" />
+  </ItemGroup>
+</Project>

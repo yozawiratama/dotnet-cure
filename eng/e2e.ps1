@@ -230,6 +230,48 @@ await app.RunAsync();
     Check "profil strict: temuan yang sama menggagalkan build" ($r.Code -ne 0 -and $r.Out -match "error CURE1001")
     Check "profil strict: preferensi gaya TIDAK ikut jadi error" ($r.Out -match "warning CA1050" -and $r.Out -notmatch "error CA1050")
     Pop-Location
+    # --- full-stack: front end tertanam, klien bertipe, publikasi (butuh Node.js) --------------
+    $r = Cure new api DemoSite --web svelte
+    Check "full-stack: new --web svelte" ($r.Code -eq 0 -and (Test-Path DemoSite\web\package.json))
+    Push-Location DemoSite
+    $r = Cure build
+    $client = if (Test-Path web\src\cure.gen.ts) { Get-Content web\src\cure.gen.ts -Raw } else { "" }
+    Check "full-stack: build Debug menulis klien bertipe dari C#, tanpa menyentuh npm" ($r.Code -eq 0 -and $client -match "postMessages\(message: Message\): Promise<Message>" -and $client -match "subscribe<Message>\('/live/messages'" -and -not (Test-Path web\node_modules))
+    $r = Cure build '-p:Configuration=Release' '-p:CureNpmCommand=npm-tidak-terpasang'
+    Check "full-stack: tanpa npm, build Release gagal jelas (CWB9001), tidak diam-diam" ($r.Code -ne 0 -and $r.Out -match "CWB9001")
+    $r = Cure publish --target win-x64
+    $siteDir = "artifacts\publish\win-x64\native-aot"
+    Check "full-stack: publish NativeAOT lolos gerbang tanpa peringatan" ($r.Code -eq 0 -and (Test-Path "$siteDir\DemoSite.exe")) $(if ($r.Code -ne 0) { $r.Out.Substring([Math]::Max(0, $r.Out.Length - 400)) } else { "" })
+    Check "full-stack: keluaran publish tidak membawa folder aset" ((Test-Path $siteDir) -and -not (Get-ChildItem $siteDir -Directory))
+    $probe = ""; $probeCode = 1
+    if (Test-Path "$siteDir\DemoSite.exe") {
+        # A free port is asked from the system: a fixed one once belonged to another program and the probe hung.
+        $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0); $listener.Start()
+        $sitePort = $listener.LocalEndpoint.Port; $listener.Stop()
+        $site = Start-Process -FilePath (Resolve-Path "$siteDir\DemoSite.exe") -ArgumentList "--urls", "http://127.0.0.1:$sitePort" -PassThru -WindowStyle Hidden
+        try {
+            Start-Sleep -Seconds 2
+            $probe = (node (Join-Path $repo "eng\e2e-web-probe.mjs") "http://127.0.0.1:$sitePort" 2>&1 | ForEach-Object { "$_" }) -join "`n"
+            $probeCode = $LASTEXITCODE
+        }
+        finally { Stop-Process -Id $site.Id -Force -ErrorAction SilentlyContinue }
+    }
+    Check "full-stack: biner native menyajikan halaman, aset, API, publikasi; menolak origin asing dan traversal" ($probeCode -eq 0 -and $probe -match "probe: ok") (($probe -split "`n" | Where-Object { $_ -match "^FAIL" }) -join "; ")
+    Set-Content Message.cs ((Get-Content Message.cs -Raw).Replace("record Message(string Text)", "record Message(string Body)"))
+    Set-Content Program.cs ((Get-Content Program.cs -Raw).Replace("Text = Message.Limit(message.Text)", "Body = Message.Limit(message.Body)"))
+    $r = Cure build '-p:Configuration=Release'
+    Check "full-stack: record berubah di C# = build front end gagal (CWB9003), halaman basi tidak ikut" ($r.Code -ne 0 -and $r.Out -match "CWB9003")
+    Pop-Location
+    $r = Cure new api DemoReact --web react
+    Push-Location DemoReact
+    $r = Cure build '-p:Configuration=Release'
+    Check "full-stack: templat React terbangun dan lolos pemeriksaan tipe" ($r.Code -eq 0 -and (Test-Path web\dist\index.html))
+    Pop-Location
+    $r = Cure new api DemoPlain
+    Push-Location DemoPlain
+    $r = Cure build '-p:Configuration=Release' '-p:CureNpmCommand=npm-tidak-terpasang'
+    Check "full-stack: proyek tanpa web/ tidak tersentuh (tanpa npm, tanpa cure.gen.ts)" ($r.Code -eq 0 -and -not (Test-Path web))
+    Pop-Location
 }
 finally {
     Pop-Location

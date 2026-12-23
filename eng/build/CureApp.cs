@@ -46,6 +46,7 @@ internal static partial class CureApp
 
         var app = builder.Build();
         app.MapHealthChecks(LivePath);
+        MapWeb(app);
         return app;
     }
 
@@ -55,6 +56,12 @@ internal static partial class CureApp
     /// Without that file this call compiles away.
     /// </summary>
     static partial void AddJsonContext(JsonSerializerOptions options);
+
+    /// <summary>
+    /// Implemented by cure/CureWeb.cs, which the build compiles in when the project has a front end
+    /// in web/. It serves the files embedded from web/dist. Without it this call compiles away.
+    /// </summary>
+    static partial void MapWeb(WebApplication app);
 
     /// <summary>
     /// The process exit code is the result: 0 only after <c>/health/live</c> answered with success.

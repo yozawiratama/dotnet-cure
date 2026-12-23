@@ -6,6 +6,7 @@ namespace Cure.Cli;
 public static partial class NewCommand
 {
     private static readonly string[] Kinds = { "api", "worker", "console" };
+    private static readonly string[] WebKinds = { "svelte", "react" };
 
     [GeneratedRegex("^[A-Za-z][A-Za-z0-9_.-]*$")]
     private static partial Regex NameRegex();
@@ -21,7 +22,7 @@ public static partial class NewCommand
 
     public static int Run(IReadOnlyList<string> args, CureConsole console)
     {
-        var reader = CliApp.ParseOrReport(args, new[] { "output" }, new[] { "autoimport", "no-autoimport" }, forwardUnknown: false, console, "new");
+        var reader = CliApp.ParseOrReport(args, new[] { "output", "web" }, new[] { "autoimport", "no-autoimport" }, forwardUnknown: false, console, "new");
         if (reader is null) return ExitCodes.Usage;
         // At a terminal, what is missing is asked for. Anywhere else it stays a usage error.
         var given = reader.Positionals.ToList();
@@ -63,6 +64,20 @@ public static partial class NewCommand
             return ExitCodes.Usage;
         }
 
+        string? web = reader.Value("web")?.ToLowerInvariant();
+        if (web is not null && kind != "api")
+        {
+            console.Error(L.T($"--web needs an api project, not '{kind}'.", $"--web butuh proyek api, bukan '{kind}'."),
+                L.T($"example: {ProductInfo.CommandName} new api my-site --web svelte", $"contoh: {ProductInfo.CommandName} new api my-site --web svelte"));
+            return ExitCodes.Usage;
+        }
+        if (web is not null && !WebKinds.Contains(web))
+        {
+            console.Error(L.T($"Unknown front end '{web}'.", $"Front end '{web}' tidak dikenal."),
+                L.T("pick one of: svelte, react.", "pilih salah satu: svelte, react."));
+            return ExitCodes.Usage;
+        }
+
         var templateDir = Path.Combine(AssetsRoot, "templates", kind);
         if (!Directory.Exists(templateDir))
         {
@@ -89,6 +104,12 @@ public static partial class NewCommand
         };
 
         CopyTree(templateDir, target, replacements);
+        if (web is not null)
+        {
+            // The shared server side first, then the pages of the chosen framework.
+            CopyTree(Path.Combine(AssetsRoot, "templates", "web"), target, replacements);
+            CopyTree(Path.Combine(AssetsRoot, "templates", "web-" + web), target, replacements);
+        }
         var buildAssets = Path.Combine(AssetsRoot, "build");
         if (Directory.Exists(buildAssets)) CopyTree(buildAssets, Path.Combine(target, "cure"), new Dictionary<string, string>());
 
@@ -96,6 +117,8 @@ public static partial class NewCommand
         console.Plain(L.T("Next steps:", "Langkah berikutnya:"));
         console.Plain($"  cd \"{target}\"");
         console.Plain($"  {ProductInfo.CommandName} dev");
+        if (web is not null)
+            console.Plain(L.T("    (the first run installs the front-end packages with npm; Node.js is needed)", "    (jalan pertama memasang paket front end dengan npm; butuh Node.js)"));
         console.Plain($"  {ProductInfo.CommandName} publish --target <rid>");
         return ExitCodes.Ok;
     }

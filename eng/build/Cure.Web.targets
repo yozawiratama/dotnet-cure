@@ -1,0 +1,109 @@
+<Project>
+  <!--
+    Cure.Web: a front end in the folder web/ next to the project. It does nothing when web/package.json
+    is absent. Import this file last, after Cure.AutoImport.targets and Cure.App.targets.
+
+      1. Every build: 'cure api resolve' writes web/src/cure.gen.ts, the typed client for the
+         endpoints and publications of this project. The C# code is the only source of truth.
+      2. Release builds (and 'cure publish'): 'npm run build' runs in web/, and web/dist is embedded
+         into the program. Debug builds embed nothing: during development Vite serves the front end.
+         Force either way with <CureWebBundle>true|false</CureWebBundle>.
+
+    When the 'cure' CLI or npm is missing the build FAILS with a clear message. It never skips the
+    front end silently and never embeds a stale one.
+  -->
+  <PropertyGroup>
+    <CureWebDir Condition="'$(CureWebDir)' == ''">$(MSBuildProjectDirectory)\web\</CureWebDir>
+    <CureWeb Condition="'$(CureWeb)' == '' and Exists('$(CureWebDir)package.json')">true</CureWeb>
+    <CureWebBundle Condition="'$(CureWebBundle)' == '' and '$(Configuration)' == 'Release'">true</CureWebBundle>
+    <CureCliCommand Condition="'$(CureCliCommand)' == ''">cure</CureCliCommand>
+    <CureNpmCommand Condition="'$(CureNpmCommand)' == ''">npm</CureNpmCommand>
+    <CureApiClient Condition="'$(CureApiClient)' == ''">$(CureWebDir)src\cure.gen.ts</CureApiClient>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(CureWeb)' == 'true'">
+    <Compile Include="$(MSBuildThisFileDirectory)CureWeb.cs" Link="cure\CureWeb.cs" />
+  </ItemGroup>
+
+  <Target Name="CureApiResolve"
+          BeforeTargets="PrepareResources"
+          DependsOnTargets="ResolveReferences;GenerateGlobalUsings;CureAutoImportResolve;CureJsonResolve"
+          Condition="'$(CureWeb)' == 'true' and '$(DesignTimeBuild)' != 'true'">
+    <PropertyGroup>
+      <_CureApiObj>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)</_CureApiObj>
+      <_CureApiObj Condition="$([System.IO.Path]::IsPathRooted('$(IntermediateOutputPath)'))">$(IntermediateOutputPath)</_CureApiObj>
+      <_CureApiRsp>$(_CureApiObj)cure-api.rsp</_CureApiRsp>
+    </PropertyGroup>
+    <ItemGroup>
+      <_CureApiRspLine Include="out=$(CureApiClient)" />
+      <_CureApiRspLine Include="assembly=$(AssemblyName)" />
+      <_CureApiRspLine Include="define=$([MSBuild]::Escape('$(DefineConstants)'))" />
+      <_CureApiRspLine Include="@(Compile->'src=%(FullPath)')" />
+      <_CureApiRspLine Include="@(ReferencePath->'ref=%(FullPath)')" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(_CureApiRsp)" Lines="@(_CureApiRspLine)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <Exec Command="$(CureCliCommand) api resolve --rsp &quot;$(_CureApiRsp)&quot;" IgnoreExitCode="true">
+      <Output TaskParameter="ExitCode" PropertyName="_CureApiExit" />
+    </Exec>
+    <Error Condition="'$(_CureApiExit)' == '9009' or '$(_CureApiExit)' == '127'"
+           Code="CAP9001"
+           Text="This project has a front end in web/ but the CLI '$(CureCliCommand)' was not found. Install the cure CLI or set the CureCliCommand property, then run 'cure build'. The build stops so that the front end is never built against a stale client." />
+    <Error Condition="'$(_CureApiExit)' != '0'" Code="CAP9002"
+           Text="'cure api resolve' failed (code $(_CureApiExit)). See the CAP diagnostics above." />
+  </Target>
+
+  <Target Name="CureWebInstall"
+          AfterTargets="CureApiResolve"
+          BeforeTargets="PrepareResources"
+          Condition="'$(CureWeb)' == 'true' and '$(CureWebBundle)' == 'true' and '$(DesignTimeBuild)' != 'true' and !Exists('$(CureWebDir)node_modules')">
+    <PropertyGroup>
+      <_CureNpmInstall>install</_CureNpmInstall>
+      <_CureNpmInstall Condition="Exists('$(CureWebDir)package-lock.json')">ci</_CureNpmInstall>
+    </PropertyGroup>
+    <Message Importance="high" Text="cure: installing the front-end packages (npm $(_CureNpmInstall)) in web/" />
+    <Exec Command="$(CureNpmCommand) $(_CureNpmInstall) --no-fund" WorkingDirectory="$(CureWebDir)" IgnoreExitCode="true">
+      <Output TaskParameter="ExitCode" PropertyName="_CureNpmExit" />
+    </Exec>
+    <Error Condition="'$(_CureNpmExit)' == '9009' or '$(_CureNpmExit)' == '127'"
+           Code="CWB9001"
+           Text="This project has a front end in web/ and building it needs Node.js, but '$(CureNpmCommand)' was not found. Install Node.js, or build without the front end on purpose with -p:CureWebBundle=false. The build stops so that a program without its front end is never produced silently." />
+    <Error Condition="'$(_CureNpmExit)' != '0'" Code="CWB9002"
+           Text="'npm $(_CureNpmInstall)' failed in web/ (code $(_CureNpmExit)). See the npm output above." />
+  </Target>
+
+  <ItemGroup Condition="'$(CureWeb)' == 'true'">
+    <_CureWebInput Include="$(CureWebDir)src\**\*;$(CureWebDir)public\**\*;$(CureWebDir)index.html;$(CureWebDir)package.json;$(CureWebDir)vite.config.*;$(CureWebDir)tsconfig*.json;$(CureWebDir)svelte.config.*" />
+  </ItemGroup>
+
+  <Target Name="CureWebBuild"
+          AfterTargets="CureWebInstall;CureApiResolve"
+          BeforeTargets="PrepareResources"
+          Inputs="@(_CureWebInput)"
+          Outputs="$(CureWebDir)dist\.cure-stamp"
+          Condition="'$(CureWeb)' == 'true' and '$(CureWebBundle)' == 'true' and '$(DesignTimeBuild)' != 'true'">
+    <Delete Files="$(CureWebDir)dist\.cure-stamp" />
+    <Exec Command="$(CureNpmCommand) run build" WorkingDirectory="$(CureWebDir)" IgnoreExitCode="true">
+      <Output TaskParameter="ExitCode" PropertyName="_CureWebExit" />
+    </Exec>
+    <Error Condition="'$(_CureWebExit)' == '9009' or '$(_CureWebExit)' == '127'"
+           Code="CWB9001"
+           Text="This project has a front end in web/ and building it needs Node.js, but '$(CureNpmCommand)' was not found. Install Node.js, or build without the front end on purpose with -p:CureWebBundle=false. The build stops so that a program without its front end is never produced silently." />
+    <Error Condition="'$(_CureWebExit)' != '0'" Code="CWB9003"
+           Text="The front end did not build ('npm run build' in web/, code $(_CureWebExit)). See the output above: a type error there usually means the C# endpoints changed and the page still uses the old shape." />
+    <Error Condition="!Exists('$(CureWebDir)dist\index.html')" Code="CWB9004"
+           Text="'npm run build' succeeded but web/dist/index.html does not exist. Cure embeds web/dist; keep Vite's build.outDir at its default." />
+    <Touch Files="$(CureWebDir)dist\.cure-stamp" AlwaysCreate="true" />
+  </Target>
+
+  <Target Name="CureWebEmbed"
+          AfterTargets="CureWebBuild"
+          BeforeTargets="PrepareResources"
+          Condition="'$(CureWeb)' == 'true' and '$(CureWebBundle)' == 'true' and '$(DesignTimeBuild)' != 'true'">
+    <ItemGroup>
+      <_CureWebFile Include="$(CureWebDir)dist\**\*" Exclude="$(CureWebDir)dist\.cure-stamp" />
+      <!-- RecursiveDir (assets\) belongs to the wildcard item, so it is read from there by name. -->
+      <EmbeddedResource Include="@(_CureWebFile)" Type="Non-Resx" WithCulture="false"
+                        LogicalName="cureweb/%(_CureWebFile.RecursiveDir)%(_CureWebFile.Filename)%(_CureWebFile.Extension)" />
+    </ItemGroup>
+  </Target>
+</Project>

@@ -24,7 +24,6 @@ namespace Cure.Analyzers
 
     internal static class Descriptors
     {
-        private const string Help = "https://example.invalid/cure/diagnostics#";
 
         public static readonly DiagnosticDescriptor BlockingOnTask = new DiagnosticDescriptor(
             DiagnosticIds.BlockingOnTask,
@@ -32,7 +31,7 @@ namespace Cure.Analyzers
             "'{0}' blocks the thread until the task completes; use await",
             "Cure.Async", DiagnosticSeverity.Warning, isEnabledByDefault: true,
             description: "Sync-over-async holds a ThreadPool thread and can cause thread starvation or deadlock. High confidence: the pattern is certain, the impact depends on load.",
-            helpLinkUri: Help + DiagnosticIds.BlockingOnTask);
+            helpLinkUri: HelpLink.For(DiagnosticIds.BlockingOnTask));
 
         public static readonly DiagnosticDescriptor AsyncVoid = new DiagnosticDescriptor(
             DiagnosticIds.AsyncVoid,
@@ -40,7 +39,7 @@ namespace Cure.Analyzers
             "Method '{0}' is async void: the caller cannot catch its exceptions; return Task",
             "Cure.Async", DiagnosticSeverity.Warning, isEnabledByDefault: true,
             description: "async void only suits event handlers. Anywhere else a failure brings the process down and the work has no owner.",
-            helpLinkUri: Help + DiagnosticIds.AsyncVoid);
+            helpLinkUri: HelpLink.For(DiagnosticIds.AsyncVoid));
 
         public static readonly DiagnosticDescriptor DetachedTask = new DiagnosticDescriptor(
             DiagnosticIds.DetachedTask,
@@ -48,7 +47,7 @@ namespace Cure.Analyzers
             "The task from '{0}' is discarded: the work runs with no owner, no cancellation, and no failure handling",
             "Cure.Async", DiagnosticSeverity.Warning, isEnabledByDefault: true,
             description: "Background work must have an observed owner. When detaching is intended, say so with a justified suppression.",
-            helpLinkUri: Help + DiagnosticIds.DetachedTask);
+            helpLinkUri: HelpLink.For(DiagnosticIds.DetachedTask));
 
         public static readonly DiagnosticDescriptor BufferNotDisposed = new DiagnosticDescriptor(
             DiagnosticIds.BufferNotDisposed,
@@ -56,7 +55,7 @@ namespace Cure.Analyzers
             "'{0}' rents a MemoryBuffer without 'using' or Dispose: the buffer never returns to the pool",
             "Cure.Memory", DiagnosticSeverity.Warning, isEnabledByDefault: true,
             description: "A rented buffer that is not returned removes the benefit of pooling. Local heuristic: ownership is not followed across methods.",
-            helpLinkUri: Help + DiagnosticIds.BufferNotDisposed);
+            helpLinkUri: HelpLink.For(DiagnosticIds.BufferNotDisposed));
 
         public static readonly DiagnosticDescriptor DynamicCode = new DiagnosticDescriptor(
             DiagnosticIds.DynamicCode,
@@ -64,7 +63,7 @@ namespace Cure.Analyzers
             "'{0}' needs code generation or loading at run time, which NativeAOT does not provide",
             "Cure.Aot", DiagnosticSeverity.Warning, isEnabledByDefault: true,
             description: "Reflection.Emit and loading assemblies from files are not supported by NativeAOT. Complements the SDK's built-in trim/AOT analyzers.",
-            helpLinkUri: Help + DiagnosticIds.DynamicCode);
+            helpLinkUri: HelpLink.For(DiagnosticIds.DynamicCode));
     }
 
     internal static class TypeNames

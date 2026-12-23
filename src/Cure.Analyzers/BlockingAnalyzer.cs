@@ -21,7 +21,6 @@ namespace Cure.Analyzers
     {
         public const string BlockingWaitId = "CURE1004";
         public const string BlockingIoId = "CURE1005";
-        private const string Help = "https://example.invalid/cure/diagnostics#";
 
         private static readonly DiagnosticDescriptor BlockingWait = new DiagnosticDescriptor(
             BlockingWaitId,
@@ -29,7 +28,7 @@ namespace Cure.Analyzers
             "'{0}' blocks a pool thread inside {1}; use '{2}' instead",
             "Cure.Async", DiagnosticSeverity.Warning, isEnabledByDefault: true,
             description: "A blocked pool thread cannot run other tasks. The pool adds threads slowly, so many blocking calls stall the whole program.",
-            helpLinkUri: Help + BlockingWaitId);
+            helpLinkUri: HelpLink.For(BlockingWaitId));
 
         private static readonly DiagnosticDescriptor BlockingIo = new DiagnosticDescriptor(
             BlockingIoId,
@@ -37,7 +36,7 @@ namespace Cure.Analyzers
             "'{0}' does I/O synchronously inside {1} and holds a pool thread until it finishes; await '{2}' instead",
             "Cure.Async", DiagnosticSeverity.Info, isEnabledByDefault: true,
             description: "Synchronous I/O in async code holds a pool thread for the whole operation. Heuristic: recognised by type and method name; in-memory streams are skipped.",
-            helpLinkUri: Help + BlockingIoId);
+            helpLinkUri: HelpLink.For(BlockingIoId));
 
         public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
             ImmutableArray.Create(BlockingWait, BlockingIo);

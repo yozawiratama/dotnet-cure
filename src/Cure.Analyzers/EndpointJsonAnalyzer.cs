@@ -27,7 +27,7 @@ namespace Cure.Analyzers
             "'{0}' is {1} by this endpoint but is not in the generated JSON context, so the NativeAOT binary fails at run time; {2}",
             "Cure.Aot", DiagnosticSeverity.Error, isEnabledByDefault: true,
             description: "Cure registers every record (and its array, List and IEnumerable forms) for JSON source generation. Other types work under the JIT and fail in the NativeAOT binary.",
-            helpLinkUri: "https://example.invalid/cure/diagnostics#" + Id);
+            helpLinkUri: HelpLink.For(Id));
 
         private static readonly ImmutableHashSet<string> MapMethods = ImmutableHashSet.Create(
             "MapGet", "MapPost", "MapPut", "MapDelete", "MapPatch", "MapMethods", "Map", "MapFallback");

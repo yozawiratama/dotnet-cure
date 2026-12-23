@@ -32,25 +32,24 @@ namespace Cure.Analyzers
     [DiagnosticAnalyzer(LanguageNames.CSharp)]
     public sealed class OwnershipAnalyzer : DiagnosticAnalyzer
     {
-        private const string HelpBase = "https://example.invalid/cure/diagnostics#";
 
         private static readonly DiagnosticDescriptor UseAfterMove = new DiagnosticDescriptor(
             OwnershipIds.UseAfterMove, "Value used after it was moved",
             "'{0}' was moved into '{1}' and cannot be used afterwards; {2}",
             "Ownership", DiagnosticSeverity.Warning, isEnabledByDefault: false,
-            helpLinkUri: HelpBase + OwnershipIds.UseAfterMove);
+            helpLinkUri: HelpLink.For(OwnershipIds.UseAfterMove));
 
         private static readonly DiagnosticDescriptor SharedMutableCapture = new DiagnosticDescriptor(
             OwnershipIds.SharedMutableCapture, "Task mutates state shared with its creator",
             "The task started by '{1}' {2} '{0}', which is shared with the code that started it: this is a data race; pass the data in, return a result, or use a thread-safe type",
             "Ownership", DiagnosticSeverity.Warning, isEnabledByDefault: false,
-            helpLinkUri: HelpBase + OwnershipIds.SharedMutableCapture);
+            helpLinkUri: HelpLink.For(OwnershipIds.SharedMutableCapture));
 
         private static readonly DiagnosticDescriptor UseAfterDispose = new DiagnosticDescriptor(
             OwnershipIds.UseAfterDispose, "Value used after it was disposed",
             "'{0}' was disposed by '{1}' and cannot be used afterwards; {2}",
             "Ownership", DiagnosticSeverity.Warning, isEnabledByDefault: false,
-            helpLinkUri: HelpBase + OwnershipIds.UseAfterDispose);
+            helpLinkUri: HelpLink.For(OwnershipIds.UseAfterDispose));
 
         private static readonly ImmutableHashSet<string> UnsafeCollections = ImmutableHashSet.Create(
             "List", "Dictionary", "HashSet", "Queue", "Stack", "SortedDictionary", "SortedSet", "LinkedList");

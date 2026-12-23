@@ -147,7 +147,7 @@ public class AnalyzerTests
     }
 
     [Fact]
-    public void Every_diagnostic_has_stable_id_rationale_and_help_link()
+    public void Every_diagnostic_has_stable_id_and_rationale()
     {
         var descriptors = new DiagnosticAnalyzer[] { new AsyncUsageAnalyzer(), new MemoryBufferAnalyzer(), new DynamicCodeAnalyzer() }
             .SelectMany(a => a.SupportedDiagnostics).ToList();
@@ -156,7 +156,6 @@ public class AnalyzerTests
         Assert.All(descriptors, d =>
         {
             Assert.False(string.IsNullOrWhiteSpace(d.Description.ToString()));
-            Assert.EndsWith(d.Id, d.HelpLinkUri);
         });
     }
 

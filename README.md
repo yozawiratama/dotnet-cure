@@ -8,7 +8,7 @@ Nama "dotnet-cure" masih sementara. Status tiap persyaratan ada di `../docs/telu
 
 ## Prasyarat
 
-- .NET SDK 10.0.103 (dipatok di `global.json`)
+- .NET SDK 10.0.405 atau lebih baru (dipatok di `global.json`)
 - Windows: Visual Studio dengan workload "Desktop development with C++" untuk NativeAOT `win-*`
 - Linux: `clang` dan `zlib1g-dev` untuk NativeAOT `linux-*`
 

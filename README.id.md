@@ -3,7 +3,6 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/yozawiratama/dotnet-cure/actions/workflows/ci.yml"><img src="https://github.com/yozawiratama/dotnet-cure/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/.NET-10-512BD4" alt=".NET 10">
   <img src="https://img.shields.io/badge/status-experimental-orange" alt="Status: experimental">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0f766e" alt="License: MIT"></a>
@@ -233,7 +232,8 @@ separuh memori .NET biasa, dan mengirim sekitar seperdelapan ukurannya. Programn
 - **macOS, Alpine (musl), dan Linux arm64** belum didukung.
 - **nuget.org:** belum ada paketnya; pasang dari sumber seperti di atas.
 - **Mobile, game, dan WebAssembly:** belum dicoba sama sekali.
-- **Pemeriksaan independen:** belum ada. Semua tes dijalankan pembuatnya sendiri.
+- **Pemeriksaan independen:** belum ada. Semua tes dijalankan pembuatnya sendiri, di satu mesin Windows dan
+  Ubuntu di dalam WSL-nya. Alur CI sudah ditulis tetapi belum pernah berjalan.
 
 ## Belajar lebih jauh
 

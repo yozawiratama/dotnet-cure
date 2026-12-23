@@ -3,7 +3,6 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/yozawiratama/dotnet-cure/actions/workflows/ci.yml"><img src="https://github.com/yozawiratama/dotnet-cure/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/.NET-10-512BD4" alt=".NET 10">
   <img src="https://img.shields.io/badge/status-experimental-orange" alt="Status: experimental">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0f766e" alt="License: MIT"></a>
@@ -233,7 +232,8 @@ memory of regular .NET, and ship about an eighth of the size. The programs are i
 - **macOS, Alpine (musl), and Linux arm64** are not supported.
 - **nuget.org:** no package yet; install from source as above.
 - **Mobile, games, and WebAssembly:** nothing has been tried.
-- **Independent review:** none so far. All tests are the author's own.
+- **Independent review:** none so far. All tests are the author's own, run on one Windows machine and its
+  Ubuntu under WSL. The CI workflow is written but has not run yet.
 
 ## Learn more
 

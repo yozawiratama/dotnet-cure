@@ -83,10 +83,10 @@ public static partial class GenerateCommand
 
         string root = Path.GetDirectoryName(project)!;
         bool wired = info.Kind is ProjectKind.Api or ProjectKind.Worker;
-        if (wired && kind != "model" && !File.Exists(Path.Combine(root, "cure", "CureWire.cs")))
+        if (wired && kind != "model" && (!File.Exists(Path.Combine(root, "cure", "CureWire.cs")) || !Imports(project, "Cure.App.targets")))
         {
-            console.Error(L.T("This project was made by an older cure: its cure/ folder cannot register services yet.", "Proyek ini dibuat cure versi lama: folder cure/-nya belum bisa mendaftarkan service."),
-                L.T($"create a new project with '{ProductInfo.CommandName} new', then copy its cure/ folder over the one here.", $"buat proyek baru dengan '{ProductInfo.CommandName} new', lalu salin folder cure/-nya menimpa yang di sini."));
+            console.Error(L.T("This project was made by an older cure: it cannot register services yet.", "Proyek ini dibuat cure versi lama: belum bisa mendaftarkan service."),
+                L.T($"run '{ProductInfo.CommandName} upgrade' in this project, then try again.", $"jalankan '{ProductInfo.CommandName} upgrade' di proyek ini, lalu coba lagi."));
             return ExitCodes.Usage;
         }
         if (kind is "model" or "feature" && info.Namespace.Split('.').Contains(name))
@@ -231,7 +231,7 @@ public static partial class GenerateCommand
     // ---- the project -------------------------------------------------------------------------------
 
     /// <summary>Like the other commands, but also from a folder inside the project.</summary>
-    private static string? FindProject(string? explicitPath, CureConsole console)
+    internal static string? FindProject(string? explicitPath, CureConsole console)
     {
         if (explicitPath is not null) return CliApp.FindProject(explicitPath, console);
         for (var dir = new DirectoryInfo(Directory.GetCurrentDirectory()); dir is not null; dir = dir.Parent)
@@ -239,7 +239,7 @@ public static partial class GenerateCommand
         return CliApp.FindProject(null, console);
     }
 
-    private static (ProjectKind Kind, string Namespace)? ReadProject(string path, CureConsole console)
+    internal static (ProjectKind Kind, string Namespace)? ReadProject(string path, CureConsole console)
     {
         try
         {
@@ -272,13 +272,28 @@ public static partial class GenerateCommand
     private static string? FindType(string root, string typeName)
     {
         var declaration = new Regex($@"^[^/""\r\n]*\b(class|record|struct|interface|enum)\s+(class\s+|struct\s+)?{Regex.Escape(typeName)}\b", RegexOptions.Multiline);
+        return Sources(root).FirstOrDefault(file => declaration.IsMatch(File.ReadAllText(file))) is { } found
+            ? Path.GetRelativePath(root, found).Replace('\\', '/') : null;
+    }
+
+    /// <summary>True when the project file, or a Directory.Build file above it, imports this file of cure/.</summary>
+    internal static bool Imports(string project, string name)
+    {
+        if (File.ReadAllText(project).Contains(name, StringComparison.Ordinal)) return true;
+        for (var dir = new FileInfo(project).Directory; dir is not null; dir = dir.Parent)
+            if (dir.GetFiles("Directory.Build.*").Any(f => File.ReadAllText(f.FullName).Contains(name, StringComparison.Ordinal))) return true;
+        return false;
+    }
+
+    /// <summary>The C# files that belong to the project itself.</summary>
+    internal static IEnumerable<string> Sources(string root)
+    {
         var pending = new Stack<string>();
         pending.Push(root);
         while (pending.Count > 0)
         {
             string directory = pending.Pop();
-            foreach (var file in Directory.GetFiles(directory, "*.cs"))
-                if (declaration.IsMatch(File.ReadAllText(file))) return Path.GetRelativePath(root, file).Replace('\\', '/');
+            foreach (var file in Directory.GetFiles(directory, "*.cs")) yield return file;
             foreach (var child in Directory.GetDirectories(directory))
             {
                 string leaf = Path.GetFileName(child);
@@ -287,7 +302,6 @@ public static partial class GenerateCommand
                 if (Directory.GetFiles(child, "*.csproj").Length == 0) pending.Push(child);
             }
         }
-        return null;
     }
 
     // ---- the files ---------------------------------------------------------------------------------

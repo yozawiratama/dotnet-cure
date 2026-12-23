@@ -110,8 +110,7 @@ public static partial class NewCommand
             CopyTree(Path.Combine(AssetsRoot, "templates", "web"), target, replacements);
             CopyTree(Path.Combine(AssetsRoot, "templates", "web-" + web), target, replacements);
         }
-        var buildAssets = Path.Combine(AssetsRoot, "build");
-        if (Directory.Exists(buildAssets)) CopyTree(buildAssets, Path.Combine(target, "cure"), new Dictionary<string, string>());
+        if (Directory.Exists(CureFolder.AssetsDirectory)) CureFolder.Write(Path.Combine(target, "cure"));
 
         console.Info(L.T($"Project '{name}' ({kind}) created in {target}", $"Proyek '{name}' ({kind}) dibuat di {target}"));
         console.Plain(L.T("Next steps:", "Langkah berikutnya:"));

@@ -48,6 +48,8 @@ if (a) a.onmessage = (e) => got.push(JSON.parse(e.data).text.length);
 if (b) b.onmessage = (e) => got.push(JSON.parse(e.data).text.length);
 r = await get('/api/messages', json(JSON.stringify({ text: 'x'.repeat(300) })));
 check('an over-long message is cut to the limit', r.status === 200 && JSON.parse(r.text).text.length === 200);
+// A busy machine may be slow to deliver: wait for the messages, then a moment longer for a duplicate.
+for (let i = 0; i < 100 && got.length < 2; i++) await new Promise((done) => setTimeout(done, 100));
 await new Promise((done) => setTimeout(done, 400));
 check('every subscriber received the message once', got.length === 2 && got.every((n) => n === 200), got.join(','));
 check('malformed JSON is 400', (await get('/api/messages', json('{bad'))).status === 400);

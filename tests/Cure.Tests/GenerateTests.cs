@@ -23,7 +23,9 @@ public class GenerateTests
         global using Microsoft.Extensions.Logging;
         """;
 
-    private static WiringResult Wire(params string[] sources)
+    private static WiringResult Wire(params string[] sources) => Wire(true, sources);
+
+    private static WiringResult Wire(bool start, params string[] sources)
     {
         var inputs = new List<SourceInput>
         {
@@ -31,6 +33,12 @@ public class GenerateTests
             new("cure/CureWire.cs", File.ReadAllText(FullStackTests.RepoFile("eng", "build", "CureWire.cs"))),
         };
         for (int i = 0; i < sources.Length; i++) inputs.Add(new SourceInput($"File{i}.cs", sources[i]));
+        return WireAll(inputs, start);
+    }
+
+    private static WiringResult WireAll(List<SourceInput> inputs, bool start)
+    {
+        if (start) inputs.Add(new("Start.cs", "static class Start { static object Go(string[] args) => CureApp.Build(args); }"));
         return WiringWriter.Write(new AutoImportRequest
         {
             Sources = inputs, References = FullStackTests.WebReferences, Config = new AutoImportConfig(), AssemblyName = "WiringProbe",
@@ -160,6 +168,20 @@ public class GenerateTests
         Assert.Contains("IServiceScopeFactory", d.Message);
     }
 
+    [Theory]
+    [InlineData("[Endpoints] public static class E { public static void Map(IEndpointRouteBuilder app) => app.MapGet(\"/o\", () => \"x\"); }", "[Endpoints]")]
+    [InlineData("[Service(ServiceLifetime.Scoped)] public sealed class S { }", "[Service]")]
+    [InlineData("[Worker] public sealed class W : BackgroundService { protected override Task ExecuteAsync(CancellationToken t) => Task.CompletedTask; }", "[Worker]")]
+    public void A_mark_in_a_program_that_never_calls_CureApp_is_an_error(string marked, string mark)
+    {
+        const string own = "var app = WebApplication.CreateSlimBuilder(args).Build(); app.Run();";
+        var d = Single(Wire(false, own, marked), WiringWriter.Unused);
+        Assert.Equal(LaiSeverity.Error, d.Severity);
+        Assert.StartsWith(mark + " has no effect", d.Message);
+        Assert.Empty(Wire(false, own).Diagnostics);
+        Assert.Empty(Wire(false, "var app = CureApp.Build(args); app.Run();", marked).Diagnostics);
+    }
+
     [Fact]
     public void A_cycle_is_reported_once()
     {
@@ -240,7 +262,7 @@ public class GenerateTests
 
         public Project(string sdk, string outputType = "", bool wire = true)
         {
-            System.IO.File.WriteAllText(File, $"<Project Sdk=\"{sdk}\"><PropertyGroup><OutputType>{outputType}</OutputType><RootNamespace>Shop</RootNamespace></PropertyGroup></Project>");
+            System.IO.File.WriteAllText(File, $"<Project Sdk=\"{sdk}\"><PropertyGroup><OutputType>{outputType}</OutputType><RootNamespace>Shop</RootNamespace></PropertyGroup><Import Project=\"cure\\Cure.App.targets\" /></Project>");
             if (!wire) return;
             Directory.CreateDirectory(Path.Combine(Root, "cure"));
             System.IO.File.WriteAllText(Path.Combine(Root, "cure", "CureWire.cs"), "");

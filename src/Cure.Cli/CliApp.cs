@@ -79,6 +79,7 @@ public static class CliApp
             {
                 "new" => NewCommand.Run(rest, console),
                 "generate" => GenerateCommand.Run(rest, console),
+                "upgrade" => UpgradeCommand.Run(rest, console),
                 "add" => await AddCommand.RunAsync(rest, console, ct).ConfigureAwait(false),
                 "list" => ListCommand.Run(rest, console),
                 "dev" => await SdkCommands.DevAsync(rest, console, ct).ConfigureAwait(false),
@@ -105,7 +106,7 @@ public static class CliApp
 
     /// <summary>Commands a person types. The four the build calls (autoimport, json, api, wire) are left out.</summary>
     public static readonly string[] PublicCommands =
-        { "new", "generate", "add", "list", "dev", "build", "test", "publish", "smoke", "doctor", "diagnostics", "benchmark", "help" };
+        { "new", "generate", "upgrade", "add", "list", "dev", "build", "test", "publish", "smoke", "doctor", "diagnostics", "benchmark", "help" };
 
     // Words people bring from other tools. They are only named in the message; nothing is run for them.
     private static readonly Dictionary<string, string> KnownElsewhere = new(StringComparer.OrdinalIgnoreCase)
@@ -113,6 +114,7 @@ public static class CliApp
         ["run"] = "dev", ["start"] = "dev", ["serve"] = "dev", ["watch"] = "dev",
         ["install"] = "add", ["i"] = "add", ["ls"] = "list", ["packages"] = "list",
         ["create"] = "new", ["init"] = "new", ["check"] = "doctor",
+        ["update"] = "upgrade", ["migrate"] = "upgrade",
     };
 
     private static int Unknown(string command, CureConsole console)
@@ -199,6 +201,7 @@ internal static class HelpText
         Commands:
           new [api|worker|console] [name]   Create a new project; asks for what is missing
           generate [kind] [name]            Create a model, service, endpoint, ... in its place (short: g)
+          upgrade                           Give an older project the cure/ folder of this version
           add [name|package-id]             Add a NuGet package; without a name, pick from the list
           list [--all]                      Packages in this project (--all: every short name, marked)
           dev                               Run the application; for an API: r restart, o browser, q quit
@@ -231,6 +234,7 @@ internal static class HelpText
         Perintah:
           new [api|worker|console] [nama]   Buat proyek baru; bertanya bila ada yang kurang
           generate [jenis] [nama]           Buat model, service, endpoint, ... di tempatnya (singkat: g)
+          upgrade                           Beri proyek lama folder cure/ versi ini
           add [nama|id-paket]               Tambah paket NuGet; tanpa nama, pilih dari daftar
           list [--all]                      Paket di proyek ini (--all: semua nama pendek, bertanda)
           dev                               Jalankan aplikasi; untuk API: r ulang, o browser, q keluar
@@ -274,6 +278,16 @@ internal static class HelpText
             needs something that nothing provides.
               --dry-run   Show what would be created and write nothing.
             At a terminal, a missing kind or name is asked for.
+            """,
+        ["upgrade"] = $"""
+            {C} upgrade [--project <csproj>] [--dry-run] [--yes]
+
+            Replaces the cure/ folder of an existing project with the one of this version. The old
+            folder is moved to artifacts/cure-backup-<time>/. When the project file does not import
+            the newer parts yet, the lines are shown and added only after you agree.
+            Program.cs, cure.json, web/ and your own code are never changed.
+              --dry-run   Show what would change and write nothing.
+              --yes       Add the lines to the project file without asking.
             """,
         ["new"] = $"""
             {C} new [api|worker|console] [name] [--output <dir>] [--web <svelte|react>] [--no-autoimport]
@@ -431,6 +445,16 @@ internal static class HelpText
             service butuh sesuatu yang tidak disediakan siapa pun.
               --dry-run   Tampilkan yang akan dibuat tanpa menulis apa pun.
             Di terminal, jenis atau nama yang kurang akan ditanyakan.
+            """,
+        ["upgrade"] = $"""
+            {C} upgrade [--project <csproj>] [--dry-run] [--yes]
+
+            Mengganti folder cure/ proyek yang sudah ada dengan folder versi ini. Folder lamanya
+            dipindah ke artifacts/cure-backup-<waktu>/. Bila berkas proyek belum mengimpor bagian
+            yang baru, barisnya ditampilkan dan hanya ditambahkan setelah kamu setuju.
+            Program.cs, cure.json, web/ dan kodemu tidak pernah diubah.
+              --dry-run   Tampilkan yang akan berubah tanpa menulis apa pun.
+              --yes       Tambahkan barisnya ke berkas proyek tanpa bertanya.
             """,
         ["new"] = $"""
             {C} new [api|worker|console] [nama] [--output <dir>] [--web <svelte|react>] [--no-autoimport]

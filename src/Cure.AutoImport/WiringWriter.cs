@@ -27,6 +27,7 @@ public static class WiringWriter
     public const string Ambiguous = "CWI0004";
     public const string Unusable = "CWI0005";
     public const string Uncertain = "CWI0006";
+    public const string Unused = "CWI0007";
 
     private enum Lifetime { Singleton, Scoped, Transient, Unknown }
 
@@ -105,6 +106,8 @@ public static class WiringWriter
         private readonly List<Registration> _registrations = new();
         private readonly List<(IMethodSymbol Handler, string Verb, Location Location)> _handlers = new();
         private string? _unreadable;
+        private (Location Location, string Mark)? _firstMark;
+        private bool _usesCureApp;
 
         public List<LaiDiagnostic> Diagnostics { get; } = new();
         public List<Registration> Services { get; } = new();
@@ -117,6 +120,8 @@ public static class WiringWriter
         {
             var root = tree.GetRoot();
             var model = compilation.GetSemanticModel(tree);
+            // Any mention counts: only a project that certainly never starts through CureApp is refused.
+            _usesCureApp |= root.DescendantTokens().Any(t => t.IsKind(SyntaxKind.IdentifierToken) && t.ValueText == "CureApp");
             foreach (var declaration in root.DescendantNodes().OfType<TypeDeclarationSyntax>().Where(t => t.AttributeLists.Count > 0))
                 if (model.GetDeclaredSymbol(declaration) is { } type) ReadAttributes(declaration, type, model);
             foreach (var call in root.DescendantNodes().OfType<InvocationExpressionSyntax>())
@@ -129,6 +134,8 @@ public static class WiringWriter
             {
                 if (model.GetSymbolInfo(syntax).Symbol is not IMethodSymbol { ContainingType: { ContainingNamespace.IsGlobalNamespace: true } attribute }) continue;
                 var location = syntax.GetLocation();
+                if (attribute.Name is "ServiceAttribute" or "WorkerAttribute" or "EndpointsAttribute")
+                    _firstMark ??= (location, attribute.Name[..^"Attribute".Length]);
                 switch (attribute.Name)
                 {
                     case "ServiceAttribute":
@@ -286,6 +293,9 @@ public static class WiringWriter
                 foreach (var parameter in handler.Parameters)
                     if (IsServiceParameter(parameter, verb)) Need("This endpoint", parameter, location);
             FindCycles();
+            if (_firstMark is { } mark && !_usesCureApp)
+                Report(mark.Location, Unused, LaiSeverity.Error,
+                    $"[{mark.Mark}] has no effect: nothing in this project calls CureApp.Build, which registers what is marked. Start the program with 'CureApp.Build(args)' in Program.cs, or remove the marks and register by hand.");
         }
 
         /// <summary>The constructor the container will use, or nothing when that cannot be said for certain.</summary>

@@ -1,63 +1,263 @@
-# .NET Cure 0.1 (eksperimental)
+<p align="center">
+  <img src="assets/banner.svg" alt=".NET Cure: Build Better. Ship Smaller." width="100%">
+</p>
 
-Lapisan beropini di atas .NET SDK resmi: satu CLI (`cure`), publish NativeAOT-dulu dengan gerbang yang
-tidak pernah menurunkan mode diam-diam, laporan ukuran yang hanya berisi angka terukur, dan pustaka kecil
-untuk konkurensi terstruktur dan buffer sewaan. Bukan runtime, bahasa, atau kompiler baru.
+<p align="center">
+  <a href="https://github.com/yozawiratama/dotnet-cure/actions/workflows/ci.yml"><img src="https://github.com/yozawiratama/dotnet-cure/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <img src="https://img.shields.io/badge/.NET-10-512BD4" alt=".NET 10">
+  <img src="https://img.shields.io/badge/status-experimental-orange" alt="Status: experimental">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0f766e" alt="License: MIT"></a>
+</p>
 
-Nama "dotnet-cure" masih sementara. Status tiap persyaratan ada di `../docs/telusur.md`.
+<p align="center">
+  <b>English</b> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="https://github.com/yozawiratama/cure-docs">Documentation</a>
+</p>
 
-## Prasyarat
+**.NET Cure is one command, `cure`, on top of the official .NET SDK.** It creates a project, writes the
+wiring you would otherwise forget, checks it while you build, and publishes a small native program that
+runs on a machine without .NET.
 
-- .NET SDK 10.0.405 atau lebih baru (dipatok di `global.json`)
-- Windows: Visual Studio dengan workload "Desktop development with C++" untuk NativeAOT `win-*`
-- Linux: `clang` dan `zlib1g-dev` untuk NativeAOT `linux-*`
+This is a complete API:
 
-NativeAOT tidak bisa dikompilasi lintas OS. Dari Windows, target `linux-*` hanya bisa mode
-self-contained; NativeAOT Linux dibangun di Linux/WSL/CI.
+```csharp
+var app = CureApp.Build(args);
 
-## Mulai
+app.MapGet("/", () => Greeting.For("Hello"));
+
+await app.RunAsync();
+```
+
+It is still plain C# and ASP.NET Core. No new language, no new runtime, no fork.
+
+> [!NOTE]
+> Version 0.1 is an experiment, and the name is temporary. It is ready to try, not to run your business on.
+
+## Why
+
+- **Easy to create.** `cure generate` puts files where they belong. You never edit a registration list.
+- **Simple to read.** What Cure adds is ordinary source code in one `cure/` folder. Delete it and you
+  have a plain .NET project again.
+- **Strict to build.** A missing service, a wrong lifetime, or a blocked thread stops the build instead
+  of surprising you in production.
+- **Honest to ship.** NativeAOT comes first. If your code is not ready for it, the publish fails and says
+  why. It never switches mode behind your back.
+
+## Install
+
+You need **Git**, the **[.NET SDK 10](https://dotnet.microsoft.com/download/dotnet/10.0)**, and, for
+native publishing only, a C++ linker:
+
+| System | For `cure publish` |
+|---|---|
+| Windows x64 | Visual Studio or its Build Tools, with *Desktop development with C++* |
+| Linux x64 (tested on Ubuntu 24.04) | `sudo apt install clang zlib1g-dev` |
+
+Cure is not on nuget.org yet, so you build the package from this repository. Run these three commands
+in the folder where you keep your projects.
+
+**Windows** (PowerShell)
 
 ```powershell
+git clone https://github.com/yozawiratama/dotnet-cure
+powershell -ExecutionPolicy Bypass -File dotnet-cure\eng\pack.ps1
+dotnet tool install --global dotnet-cure --source .\dotnet-cure\artifacts\feed
+```
+
+**Linux** (bash)
+
+```bash
+git clone https://github.com/yozawiratama/dotnet-cure
+bash dotnet-cure/eng/pack.sh
+dotnet tool install --global dotnet-cure --source ./dotnet-cure/artifacts/feed
+```
+
+Open a new terminal and check your machine:
+
+```
+cure --version
+cure doctor
+```
+
+<details>
+<summary><code>cure</code> is not found, or it says .NET must be installed</summary>
+
+- Global tools live in `%USERPROFILE%\.dotnet\tools` (Windows) or `~/.dotnet/tools` (Linux). That folder
+  must be on your `PATH`. On Linux: `export PATH="$PATH:$HOME/.dotnet/tools"`.
+- If you installed the SDK in your own folder on Linux, say where it is:
+  `export DOTNET_ROOT="$HOME/.dotnet"`.
+
+</details>
+
+## Write your first feature
+
+Create the project next to `dotnet-cure`, not inside it:
+
+```
+cure new api Shop
+cd Shop
+cure generate feature Todo
+```
+
+You now have a `Todo/` folder with three small files. Make them yours.
+
+`Todo/Todo.cs`
+
+```csharp
+namespace Shop;
+
+public record Todo(int Id, string Title);
+
+public record NewTodo(string Title);
+```
+
+`Todo/TodoService.cs`
+
+```csharp
+using System.Collections.Concurrent;
+
+namespace Shop;
+
+[Service(ServiceLifetime.Singleton)]
+public sealed class TodoService
+{
+    private readonly ConcurrentDictionary<int, Todo> _items = new();
+    private int _lastId;
+
+    public IEnumerable<Todo> All() => _items.Values.OrderBy(todo => todo.Id);
+
+    public Todo Add(string title)
+    {
+        var todo = new Todo(Interlocked.Increment(ref _lastId), title);
+        _items[todo.Id] = todo;
+        return todo;
+    }
+}
+```
+
+`Todo/TodoEndpoints.cs`
+
+```csharp
+namespace Shop;
+
+[Endpoints]
+public static class TodoEndpoints
+{
+    public static void Map(IEndpointRouteBuilder app)
+    {
+        app.MapGet("/todo", (TodoService todos) => todos.All());
+        app.MapPost("/todo", (NewTodo input, TodoService todos) => todos.Add(input.Title));
+    }
+}
+```
+
+Run it:
+
+```
+cure dev
+```
+
+Then, in a second terminal:
+
+```powershell
+# PowerShell
+Invoke-RestMethod http://localhost:5000/todo -Method Post -ContentType application/json -Body '{"title":"Try Cure"}'
+```
+
+```bash
+# bash
+curl -X POST http://localhost:5000/todo -H 'Content-Type: application/json' -d '{"title":"Try Cure"}'
+```
+
+Open <http://localhost:5000/todo> and your item is there:
+
+```json
+[{"id":1,"title":"Try Cure"}]
+```
+
+You did not touch `Program.cs`, register a service, or write a JSON context. The build did that, in
+generated code you can open and read.
+
+**Now break it.** Delete the `[Service(...)]` line and run `cure build`. The build names what is missing
+and tells you how to fix it.
+
+## Ship it
+
+```
+cure publish --target win-x64      # on Windows
+cure publish --target linux-x64    # on Linux
+```
+
+The result is a native program, a manifest of what it needs, and a size report. No .NET is needed on the
+machine that runs it.
+
+| Publish folder of the sample API | Size |
+|---|---|
+| NativeAOT, the default | about 12.5 MB |
+| Self-contained .NET | about 105 MB |
+
+## What is in the box
+
+| Command | What it does |
+|---|---|
+| `cure new api\|worker\|console` | A project that builds, tests, and publishes from the first minute |
+| `cure new api <Name> --web svelte\|react` | The same API with a front end in one program, and a typed client written from your C# |
+| `cure generate` (`cure g`) | A model, service, endpoint, or whole feature, in its place |
+| `cure dev` · `build` · `test` | The daily loop; `cure dev` restarts with `r` and quits with `q` |
+| `cure add` · `cure list` | NuGet packages by short name |
+| `cure publish` · `cure smoke` | A native build with a gate, then a test of the result |
+| `cure upgrade` | A newer `cure/` folder for an older project, with the old one kept |
+| `cure doctor` · `cure diagnostics` | What your machine is missing; what the strict rules found |
+
+`cure help <command>` explains each one. For messages in Indonesian, set `CURE_LANG=id`.
+
+## How it compares
+
+HTTP on one Windows machine: 64 connections, 10 seconds, median of three runs. Runs differed by 19–34%,
+so ignore small gaps.
+
+| | Requests/second | Memory | Size |
+|---|---:|---:|---:|
+| Rust | 39,449 | 9.4 MB | 0.95 MB |
+| **Cure, NativeAOT** | **28,794** | **28.4 MB** | **12.5 MB** |
+| .NET, JIT | 25,939 | 57.2 MB | 105.5 MB |
+| Go | 19,362 | 20.7 MB | 5.81 MB |
+
+Rust wins on all three, and Go is smaller. What Cure shows is that you can stay in C#, use about half the
+memory of regular .NET, and ship about an eighth of the size. The programs are in
+[`benchmarks/`](benchmarks).
+
+## Not there yet
+
+- **macOS, Alpine (musl), and Linux arm64** are not supported.
+- **nuget.org:** no package yet; install from source as above.
+- **Mobile, games, and WebAssembly:** nothing has been tried.
+- **Independent review:** none so far. All tests are the author's own.
+
+## Learn more
+
+The [documentation](https://github.com/yozawiratama/cure-docs) has step-by-step tutorials in English and
+Indonesian: a larger API, a front end, a command-line tool, a background service, and publishing.
+
+## Work on Cure itself
+
+This part needs SDK **10.0.405 or newer** (see `global.json`).
+
+```
 dotnet build Cure.slnx
+dotnet test tests/Cure.Tests/Cure.Tests.csproj
 ```
 
-```powershell
-dotnet test tests/Cure.Tests/Cure.Tests.csproj --blame-hang-timeout 60s
-```
-
-```powershell
-pwsh eng/e2e.ps1
-```
-
-CLI hasil build: `src/Cure.Cli/bin/Debug/net10.0/cure.exe`.
-
-## Perintah
-
-| Perintah | Guna |
+| Folder | Contents |
 |---|---|
-| `cure new api\|worker\|console <Nama> [--autoimport]` | proyek baru yang langsung bisa dibangun |
-| `cure dev` / `build` / `test` | meneruskan ke `dotnet watch` / `build` / `test` |
-| `cure generate <jenis> <nama>` | buat berkas fitur di tempatnya; build yang mendaftarkan dan memeriksanya (singkat: `cure g`) |
-| `cure upgrade` | beri proyek lama folder `cure/` versi ini; yang lama disimpan di `artifacts/` |
-| `cure publish --target <rid>` | publish NativeAOT, manifest `cure-publish.json`, laporan ukuran |
-| `cure smoke --publish-dir <dir>` | menjalankan artefak di lingkungan tanpa .NET |
-| `cure doctor` | memeriksa SDK, toolchain, WSL, Docker |
-| `cure diagnostics`, `cure benchmark` | ringkasan temuan build; menjalankan proyek benchmark |
+| `src/` | The CLI, the publish engine, analyzers, generators, and the optional `Cure.*` libraries |
+| `eng/build` | The files every project receives in `cure/` |
+| `templates/`, `samples/` | Project templates and reference applications |
+| `tests/`, `eng/e2e*` | Unit tests and end-to-end scripts for Windows and Linux |
+| `editors/vscode` | The VS Code extension |
 
-Sumbu publish (lihat `../docs/adr/0002-empat-sumbu-publish.md`): `--mode`, `--quality`, `--opt`,
-`--package`, plus `--allow-fallback self-contained`, `--ready-to-run`, `--trim`, `--save-baseline`.
+Found something broken or confusing? [Open an issue](https://github.com/yozawiratama/dotnet-cure/issues)
+with the command you ran and what it printed.
 
-## Isi
+## License
 
-| Folder | Isi |
-|---|---|
-| `src/Cure.Cli`, `Cure.Core`, `Cure.Publish`, `Cure.SizeOptimization` | CLI dan mesin publish |
-| `src/Cure.Async` | `TaskScope`, `CureChannel` |
-| `src/Cure.Memory` | `MemoryBuffer<T>` |
-| `src/Cure.Hosting`, `Cure.AspNetCore`, `Cure.Diagnostics` | default host, health endpoint, metrik |
-| `src/Cure.Analyzers`, `Cure.Generators` | CURE1001–CURE3001, generator `CureBuildInfo` |
-| `src/Cure.AutoImport` | resolver impor pra-kompilasi (opt-in) |
-| `eng/build` | `Cure.Quality.props`, `Cure.AutoImport.targets`, profil mutu |
-| `templates`, `samples`, `benchmarks`, `tests` | templat proyek, aplikasi acuan, pembanding, tes |
-
-Semua pustaka `Cure.*` opsional: templat hasil `cure new` tidak bergantung pada satu pun.
+[MIT](LICENSE)

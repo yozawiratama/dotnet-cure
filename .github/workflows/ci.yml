@@ -1,4 +1,4 @@
-# CI .NET Cure. BELUM PERNAH DIJALANKAN: repo ini belum punya remote.
+# CI .NET Cure.
 # Tujuannya menutup celah yang tidak bisa dibuktikan di mesin pengembang Windows:
 # NativeAOT linux-x64 dan linux-arm64 di runner Linux tanpa .NET Runtime terpasang (DEP-013).
 name: ci

@@ -3,6 +3,9 @@
     <!-- Nama produk masih sementara: ubah di sini dan di src/Cure.Core/ProductInfo.cs. -->
     <CureProductName>dotnet-cure</CureProductName>
     <Version>0.1.0</Version>
+    <Authors>Yoza Wiratama</Authors>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/yozawiratama/dotnet-cure</RepositoryUrl>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 420" role="img" aria-labelledby="t d">
+  <title id="t">.NET Cure</title>
+  <desc id="d">Build Better. Ship Smaller. A terminal creates an API, generates a feature, and the build names a missing service.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b1f24"/><stop offset="1" stop-color="#123b3a"/></linearGradient>
+    <linearGradient id="hi" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5eead4"/><stop offset="1" stop-color="#a7f3d0"/></linearGradient>
+  </defs>
+  <rect width="1280" height="420" rx="20" fill="url(#bg)"/>
+  <g font-family="Segoe UI, Inter, Helvetica, Arial, sans-serif">
+    <text x="64" y="158" font-size="76" font-weight="700" fill="#ffffff">.NET <tspan fill="url(#hi)">Cure</tspan></text>
+    <text x="66" y="212" font-size="29" fill="#d1fae5">Build Better. Ship Smaller.</text>
+    <text x="66" y="268" font-size="20" fill="#9fc7c1">One command from an empty folder to a</text>
+    <text x="66" y="296" font-size="20" fill="#9fc7c1">native program that needs no .NET.</text>
+    <text x="66" y="352" font-size="17" fill="#5eead4">C# · NativeAOT · Windows x64 · Linux x64</text>
+  </g>
+  <g>
+    <rect x="570" y="52" width="654" height="316" rx="12" fill="#07161a" stroke="#2b5d5a"/>
+    <circle cx="596" cy="76" r="6" fill="#f87171"/><circle cx="616" cy="76" r="6" fill="#fbbf24"/><circle cx="636" cy="76" r="6" fill="#34d399"/>
+    <g font-family="Cascadia Code, Consolas, Menlo, DejaVu Sans Mono, monospace" font-size="16" fill="#cfe9e4" xml:space="preserve">
+      <text x="596" y="122"><tspan fill="#5eead4">$</tspan> cure new api Shop</text>
+      <text x="596" y="152"><tspan fill="#5eead4">$</tspan> cure g feature Todo</text>
+      <text x="596" y="178" fill="#8fb5af">created  Todo/Todo.cs</text>
+      <text x="596" y="202" fill="#8fb5af">created  Todo/TodoService.cs</text>
+      <text x="596" y="226" fill="#8fb5af">created  Todo/TodoEndpoints.cs</text>
+      <text x="596" y="260"><tspan fill="#5eead4">$</tspan> cure build</text>
+      <text x="596" y="286" fill="#fca5a5">error CWI0001: 'TodoService' needs 'ITodoStore',</text>
+      <text x="596" y="310" fill="#fca5a5">but nothing provides it.</text>
+      <text x="596" y="344" fill="#8fb5af"># found by the build, not by your users</text>
+    </g>
+  </g>
+</svg>

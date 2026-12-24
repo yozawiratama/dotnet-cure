@@ -37,6 +37,7 @@ public sealed class PublishManifest
     public bool? SelfContained { get; set; }
     public bool ReadyToRun { get; set; }
     public bool SingleFile { get; set; }
+    public bool Compressed { get; set; }
     public string Trimming { get; set; } = "";
     public bool InvariantGlobalization { get; set; }
     public string OptimizationPolicy { get; set; } = "";

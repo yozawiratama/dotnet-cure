@@ -8,7 +8,7 @@ public static class PublishCommand
     private static readonly string[] ValueOptions =
         { "target", "profile", "mode", "quality", "opt", "package", "allow-fallback", "project", "output" };
     private static readonly string[] FlagOptions =
-        { "ready-to-run", "trim", "invariant-globalization", "build-image", "save-baseline", "cross" };
+        { "ready-to-run", "trim", "no-trim", "no-compress", "invariant-globalization", "build-image", "save-baseline", "cross" };
 
     /// <summary>Menyusun permintaan publish dari argumen. Dipisah agar bisa diuji tanpa menjalankan SDK.</summary>
     public static PublishRequest? BuildRequest(IReadOnlyList<string> args, CureConsole console, string? projectOverride = null)
@@ -38,8 +38,8 @@ public static class PublishCommand
 
         DeploymentMode mode = DeploymentMode.NativeAot;
         QualityProfile quality = QualityProfile.Production;
-        OptimizationPolicy opt = OptimizationPolicy.Balanced;
-        PackageShape package = PackageShape.Directory;
+        OptimizationPolicy opt = OptimizationPolicy.Size;
+        PackageShape? chosenPackage = null;
 
         var profile = reader.Value("profile");
         if (profile is not null)
@@ -53,7 +53,7 @@ public static class PublishCommand
             mode = selection.Mode ?? mode;
             quality = selection.Quality ?? quality;
             opt = selection.Optimization ?? opt;
-            package = selection.Package ?? package;
+            chosenPackage = selection.Package;
         }
 
         if (reader.Value("mode") is { } modeText && !Names.TryParseMode(modeText, out mode))
@@ -71,11 +71,27 @@ public static class PublishCommand
             console.Error(L.T($"Unknown --opt '{optText}'.", $"--opt '{optText}' tidak dikenal."), L.T("choose: size, balanced, speed.", "pilih: size, balanced, speed."));
             return null;
         }
-        if (reader.Value("package") is { } packageText && !Names.TryParsePackage(packageText, out package))
+        if (reader.Value("package") is { } packageText)
         {
-            console.Error(L.T($"Unknown --package '{packageText}'.", $"--package '{packageText}' tidak dikenal."), L.T("choose: dir, single-file, container.", "pilih: dir, single-file, container."));
+            if (!Names.TryParsePackage(packageText, out var named))
+            {
+                console.Error(L.T($"Unknown --package '{packageText}'.", $"--package '{packageText}' tidak dikenal."), L.T("choose: dir, single-file, container.", "pilih: dir, single-file, container."));
+                return null;
+            }
+            chosenPackage = named;
+        }
+        // One compressed file is the small form of self-contained. NativeAOT is one program already.
+        var package = chosenPackage ?? (mode == DeploymentMode.SelfContained ? PackageShape.SingleFile : PackageShape.Directory);
+
+        if (reader.Flag("trim") && reader.Flag("no-trim"))
+        {
+            console.Error(L.T("--trim and --no-trim contradict each other.", "--trim dan --no-trim bertentangan."), L.T("keep one of them; trimming is on by default.", "pakai salah satu; trimming menyala bawaan."));
             return null;
         }
+        if (reader.Flag("no-trim") && mode == DeploymentMode.NativeAot && reader.Value("allow-fallback") is null)
+            console.Warn(L.T("--no-trim ignored: NativeAOT always leaves out unreachable code.", "--no-trim diabaikan: NativeAOT selalu membuang kode yang tak terjangkau."));
+        if (reader.Flag("trim") && mode == DeploymentMode.FrameworkDependent)
+            console.Warn(L.T("--trim ignored: trimming does not apply to framework-dependent mode.", "--trim diabaikan: trimming tidak berlaku untuk mode framework-dependent."));
 
         DeploymentMode? fallback = null;
         if (reader.Value("allow-fallback") is { } fallbackText)
@@ -106,7 +122,8 @@ public static class PublishCommand
             Optimization = opt,
             Package = package,
             ReadyToRun = reader.Flag("ready-to-run"),
-            Trim = reader.Flag("trim"),
+            Trim = !reader.Flag("no-trim"),
+            Compress = !reader.Flag("no-compress"),
             InvariantGlobalization = reader.Flag("invariant-globalization"),
             AllowFallback = fallback,
             Cross = reader.Flag("cross"),

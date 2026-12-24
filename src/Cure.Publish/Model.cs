@@ -280,10 +280,14 @@ public sealed record PublishRequest
     public required string OutputDirectory { get; init; }
     public DeploymentMode Mode { get; init; } = DeploymentMode.NativeAot;
     public QualityProfile Quality { get; init; } = QualityProfile.Production;
-    public OptimizationPolicy Optimization { get; init; } = OptimizationPolicy.Balanced;
+    /// <summary>Small is the default; speed over size is the choice that has to be asked for.</summary>
+    public OptimizationPolicy Optimization { get; init; } = OptimizationPolicy.Size;
     public PackageShape Package { get; init; } = PackageShape.Directory;
     public bool ReadyToRun { get; init; }
-    public bool Trim { get; init; }
+    /// <summary>Self-contained only: leave out the code nothing reaches. NativeAOT always does.</summary>
+    public bool Trim { get; init; } = true;
+    /// <summary>Self-contained single file only: compress what is inside it.</summary>
+    public bool Compress { get; init; } = true;
     public bool InvariantGlobalization { get; init; }
     public DeploymentMode? AllowFallback { get; init; }
     /// <summary>Link NativeAOT for another OS with the zig toolchain (experimental, opt-in).</summary>

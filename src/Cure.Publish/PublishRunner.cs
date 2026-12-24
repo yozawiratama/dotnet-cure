@@ -90,8 +90,6 @@ public sealed class PublishRunner
         }
         if (request.ReadyToRun && request.Mode == DeploymentMode.NativeAot)
             _console.Warn(L.T("--ready-to-run ignored: ReadyToRun is a CoreCLR optimisation, not part of NativeAOT.", "--ready-to-run diabaikan: ReadyToRun adalah optimasi CoreCLR, bukan bagian dari NativeAOT."));
-        if (request.Trim && request.Mode == DeploymentMode.FrameworkDependent)
-            _console.Warn(L.T("--trim ignored: trimming does not apply to framework-dependent mode.", "--trim diabaikan: trimming tidak berlaku untuk mode framework-dependent."));
 
         var facts = await EnvironmentProbe.ReadProjectAsync(request.ProjectPath, ct).ConfigureAwait(false);
         if (facts is null)
@@ -114,6 +112,8 @@ public sealed class PublishRunner
                     fallbackReason = check.Error;
                     AnnounceFallback(fallbackReason!);
                     mode = DeploymentMode.SelfContained;
+                    request = PublishPlanner.ForFallback(request, Array.Empty<CompatibilityIssue>());
+                    staged = request with { OutputDirectory = staging };
                 }
                 else
                 {
@@ -146,6 +146,7 @@ public sealed class PublishRunner
             // rusak, bukan ketidakcocokan AOT, dan fallback tidak akan menolongnya.
             if (attempt.Issues.Count == 0 || attempt.ExitCode != 0 && AotWarningParser.HasNonAotErrors(attempt.Output))
             {
+                if (ReportUnusedCode(attempt)) return new PublishOutcome(ExitCodes.BuildFailed, null, null);
                 _console.Error(L.T("The application build failed before AOT analysis finished (this is not an AOT compatibility problem).", "Build aplikasi gagal sebelum analisis AOT selesai (bukan masalah kompatibilitas AOT)."),
                     L.T("fix the compile errors above; rerun with --verbose to see the SDK command used.", "perbaiki error kompilasi di atas; jalankan ulang dengan --verbose untuk perintah SDK yang dipakai."));
                 return new PublishOutcome(ExitCodes.BuildFailed, null, null);
@@ -162,21 +163,39 @@ public sealed class PublishRunner
                 _console.Plain(L.T("Options:", "Pilihan:"));
                 _console.Plain(L.T("  1. Fix or replace the code or dependency named above.", "  1. Perbaiki atau ganti kode/dependensi yang disebut di atas."));
                 _console.Plain(L.T("  2. Accept the fallback explicitly: ", "  2. Terima fallback secara eksplisit: ") + $"{ProductInfo.CommandName} publish --target {request.Target.Rid} --mode native --allow-fallback self-contained");
-                _console.Plain(L.T("  3. Choose the compatibility mode: ", "  3. Pilih mode kompatibilitas: ") + $"{ProductInfo.CommandName} publish --target {request.Target.Rid} --mode self-contained");
+                _console.Plain(L.T("  3. Choose the compatibility mode: ", "  3. Pilih mode kompatibilitas: ") + $"{ProductInfo.CommandName} publish --target {request.Target.Rid} --mode self-contained{PublishPlanner.SwitchesWithout(attempt.Issues)}");
                 return new PublishOutcome(ExitCodes.AotIncompatible, null, null);
             }
 
             fallbackReason = $"NativeAOT not compatible: {string.Join(", ", attempt.Issues.Select(i => i.Code).Distinct())} ({attempt.Issues.Count} blocker(s)).";
             AnnounceFallback(fallbackReason);
             mode = DeploymentMode.SelfContained;
+            request = PublishPlanner.ForFallback(request, attempt.Issues);
+            staged = request with { OutputDirectory = staging };
+            if (!request.Trim)
+                _console.Plain(L.T("  trimming: off, because the code above would break when trimmed; the program is larger.", "  trimming: mati, karena kode di atas akan rusak bila di-trim; programnya lebih besar."));
             DeleteDirectory(staging);
             attempt = await PublishOnceAsync(staged, mode, ct).ConfigureAwait(false);
         }
 
         if (attempt.ExitCode != 0)
         {
+            if (ReportUnusedCode(attempt)) return new PublishOutcome(ExitCodes.BuildFailed, null, null);
             _console.Error(L.T($"'dotnet publish' failed with code {attempt.ExitCode}.", $"'dotnet publish' gagal dengan kode {attempt.ExitCode}."), L.T("check the build errors above; --verbose shows the full SDK command.", "periksa error build di atas; --verbose menampilkan perintah SDK lengkap."));
             return new PublishOutcome(ExitCodes.BuildFailed, null, null);
+        }
+
+        if (mode == DeploymentMode.SelfContained && PublishPlanner.SelfContainedBlockers(request, attempt.Issues) is { Count: > 0 } blockers)
+        {
+            _console.Error(L.T($"The small self-contained build would break this application: {blockers.Count} blocker(s).", $"Build self-contained yang kecil akan merusak aplikasi ini: {blockers.Count} penghalang."));
+            foreach (var issue in blockers)
+                _console.Plain($"  {issue.Code}: {issue.Message}" + (issue.Origin.Length > 0 ? L.T("\n      at ", "\n      di ") + issue.Origin : ""));
+            _console.Plain("");
+            _console.Plain(L.T("No artifact was declared valid; nothing was switched off automatically.", "Tidak ada artefak yang dinyatakan sah; tidak ada yang dimatikan otomatis."));
+            _console.Plain(L.T("Options:", "Pilihan:"));
+            _console.Plain(L.T("  1. Fix or replace the code or dependency named above.", "  1. Perbaiki atau ganti kode/dependensi yang disebut di atas."));
+            _console.Plain(L.T("  2. Accept a larger program: ", "  2. Terima program yang lebih besar: ") + $"{ProductInfo.CommandName} publish --target {request.Target.Rid} --mode self-contained{PublishPlanner.SwitchesWithout(blockers)}");
+            return new PublishOutcome(ExitCodes.AotIncompatible, null, null);
         }
 
         Promote(staging, request.OutputDirectory);
@@ -189,6 +208,16 @@ public sealed class PublishRunner
         _console.Info($"Manifest: {manifestPath}");
         _console.Info(L.T("The clean-environment test has not been run. Run: ", "Uji di lingkungan bersih belum dijalankan. Jalankan: ") + $"{ProductInfo.CommandName} smoke --publish-dir \"{request.OutputDirectory}\"");
         return new PublishOutcome(ExitCodes.Ok, manifest, manifestPath);
+    }
+
+    /// <summary>Unused code is refused here (production and strict); say that instead of "the build failed".</summary>
+    private bool ReportUnusedCode(Attempt attempt)
+    {
+        if (AotWarningParser.OnlyUnusedCodeErrors(attempt.Output) is not { } places) return false;
+        _console.Error(L.T($"The code has {places} unused part(s), named above; a publish refuses them.", $"Ada {places} bagian kode yang tidak terpakai, disebut di atas; publish menolaknya."),
+            L.T("remove them. To drop a result on purpose write '_ = Call();'. To allow a rule, set its severity in .editorconfig, for example: dotnet_diagnostic.IDE0051.severity = warning",
+                "hapus. Untuk membuang hasil dengan sengaja tulis '_ = Panggil();'. Untuk mengizinkan satu aturan, atur di .editorconfig, misalnya: dotnet_diagnostic.IDE0051.severity = warning"));
+        return true;
     }
 
     private void AnnounceFallback(string reason)
@@ -302,6 +331,7 @@ public sealed class PublishRunner
             SelfContained = mode == DeploymentMode.NativeAot ? null : mode == DeploymentMode.SelfContained,
             ReadyToRun = request.ReadyToRun && mode != DeploymentMode.NativeAot,
             SingleFile = request.Package == PackageShape.SingleFile && mode != DeploymentMode.NativeAot,
+            Compressed = request.Package == PackageShape.SingleFile && request.Compress && mode == DeploymentMode.SelfContained,
             Trimming = PublishPlanner.DescribeTrimming(request, mode),
             InvariantGlobalization = request.InvariantGlobalization,
             OptimizationPolicy = Names.Of(request.Optimization),

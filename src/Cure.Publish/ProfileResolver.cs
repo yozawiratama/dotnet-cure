@@ -28,12 +28,12 @@ public static class ProfileResolver
         var notes = new List<string>();
         selection = profile.ToLowerInvariant() switch
         {
-            "lean-production" => new(DeploymentMode.NativeAot, QualityProfile.Production, OptimizationPolicy.Balanced, null, notes),
+            "lean-production" => new(DeploymentMode.NativeAot, QualityProfile.Production, OptimizationPolicy.Size, null, notes),
             "lean-native" => new(DeploymentMode.NativeAot, null, null, null, notes),
             "lean-self-contained" => new(DeploymentMode.SelfContained, null, null, null, notes),
             "lean-framework-dependent" => new(DeploymentMode.FrameworkDependent, null, null, null, notes),
             "lean-dev" => new(DeploymentMode.FrameworkDependent, QualityProfile.Dev, null, null, notes),
-            "lean-strict" => new(DeploymentMode.NativeAot, QualityProfile.Strict, OptimizationPolicy.Balanced, null, notes),
+            "lean-strict" => new(DeploymentMode.NativeAot, QualityProfile.Strict, OptimizationPolicy.Size, null, notes),
             "container" => new(null, null, null, PackageShape.Container, notes),
             _ => null,
         };

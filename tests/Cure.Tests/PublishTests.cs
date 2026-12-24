@@ -14,8 +14,8 @@ public class PublishTests
         return (new CureConsole(o, e), o, e);
     }
 
-    private static PublishRequest Request(DeploymentMode mode, Action<List<string>>? _ = null, bool r2r = false, bool trim = false,
-        OptimizationPolicy opt = OptimizationPolicy.Balanced, PackageShape package = PackageShape.Directory)
+    private static PublishRequest Request(DeploymentMode mode, Action<List<string>>? _ = null, bool r2r = false, bool trim = true,
+        OptimizationPolicy opt = OptimizationPolicy.Size, PackageShape package = PackageShape.Directory)
     {
         TargetInfo.TryParse("linux-x64", out var target, out var _e);
         return new PublishRequest
@@ -120,7 +120,8 @@ public class PublishTests
         Assert.Contains("-p:PublishAot=false", plain);
         Assert.Equal("true", plain[plain.ToList().IndexOf("--self-contained") + 1]);
         Assert.DoesNotContain("-p:PublishReadyToRun=true", plain);
-        Assert.DoesNotContain("-p:PublishTrimmed=true", plain); // trimming penuh hanya atas permintaan eksplisit
+        Assert.Contains("-p:PublishTrimmed=true", plain);
+        Assert.Contains("-p:PublishTrimmed=false", PublishPlanner.BuildArguments(Request(DeploymentMode.SelfContained, trim: false), DeploymentMode.SelfContained));
         Assert.Contains("-p:PublishReadyToRun=true", r2r);
     }
 
@@ -224,15 +225,130 @@ public class PublishTests
         Assert.Null(request.AllowFallback);
     }
 
+    private static PublishRequest FromCli(params string[] args)
+    {
+        var (console, _, err) = NewConsole();
+        var request = PublishCommand.BuildRequest(new[] { "--target", "linux-x64" }.Concat(args).ToArray(), console, projectOverride: @"C:\p\App.csproj");
+        Assert.True(request is not null, err.ToString());
+        return request!;
+    }
+
+    [Theory]
+    [InlineData]
+    [InlineData("--profile", "lean-production")]
+    [InlineData("--profile", "lean-strict")]
+    [InlineData("--profile", "lean-native")]
+    public void Small_is_the_default_for_native(params string[] args)
+    {
+        var request = FromCli(args);
+        Assert.Contains("-p:OptimizationPreference=Size", PublishPlanner.BuildArguments(request, request.Mode));
+    }
+
+    [Theory]
+    [InlineData("--mode", "self-contained")]
+    [InlineData("--profile", "lean-self-contained")]
+    public void Small_is_the_default_for_self_contained(params string[] args)
+    {
+        var request = FromCli(args);
+        var built = PublishPlanner.BuildArguments(request, request.Mode);
+        foreach (var expected in new[] { "-p:PublishTrimmed=true", "-p:TrimMode=full", "-p:PublishSingleFile=true", "-p:EnableCompressionInSingleFile=true" })
+            Assert.Contains(expected, built);
+    }
+
+    [Fact]
+    public void Every_part_of_small_can_be_switched_off()
+    {
+        Assert.DoesNotContain(PublishPlanner.BuildArguments(FromCli("--opt", "balanced"), DeploymentMode.NativeAot), a => a.Contains("OptimizationPreference"));
+
+        var full = PublishPlanner.BuildArguments(FromCli("--mode", "self-contained", "--no-trim", "--no-compress"), DeploymentMode.SelfContained);
+        Assert.Contains("-p:PublishTrimmed=false", full);
+        Assert.Contains("-p:EnableCompressionInSingleFile=false", full);
+
+        var folder = PublishPlanner.BuildArguments(FromCli("--mode", "self-contained", "--package", "dir"), DeploymentMode.SelfContained);
+        Assert.DoesNotContain("-p:PublishSingleFile=true", folder);
+        Assert.Equal(PackageShape.Directory, FromCli().Package); // NativeAOT is one program already
+    }
+
+    [Fact]
+    public void Trim_and_no_trim_together_are_refused()
+    {
+        var (console, _, err) = NewConsole();
+        Assert.Null(PublishCommand.BuildRequest(new[] { "--target", "linux-x64", "--trim", "--no-trim" }, console, projectOverride: "App.csproj"));
+        Assert.Contains("contradict", err.ToString());
+    }
+
+    private static CompatibilityIssue Issue(string code) => new(code, "m", "o", false);
+
+    [Fact]
+    public void Self_contained_is_stopped_only_by_what_breaks_that_form()
+    {
+        var all = new[] { Issue("IL2026"), Issue("IL3000"), Issue("IL3050") };
+        string[] Codes(PublishRequest r) => PublishPlanner.SelfContainedBlockers(r, all).Select(i => i.Code).ToArray();
+
+        Assert.Equal(new[] { "IL2026", "IL3000" }, Codes(Request(DeploymentMode.SelfContained, package: PackageShape.SingleFile)));
+        Assert.Equal(new[] { "IL2026" }, Codes(Request(DeploymentMode.SelfContained)));
+        Assert.Equal(new[] { "IL3000" }, Codes(Request(DeploymentMode.SelfContained, trim: false, package: PackageShape.SingleFile)));
+        Assert.Empty(Codes(Request(DeploymentMode.SelfContained, trim: false)));
+    }
+
+    [Fact]
+    public void The_advice_names_only_the_switches_that_help()
+    {
+        Assert.Equal("", PublishPlanner.SwitchesWithout(new[] { Issue("IL3050") }));
+        Assert.Equal(" --no-trim", PublishPlanner.SwitchesWithout(new[] { Issue("IL2026"), Issue("IL3050") }));
+        Assert.Equal(" --no-trim --package dir", PublishPlanner.SwitchesWithout(new[] { Issue("IL2026"), Issue("IL3000") }));
+    }
+
+    [Fact]
+    public void Fallback_gives_up_only_the_parts_the_warnings_name()
+    {
+        var native = Request(DeploymentMode.NativeAot);
+        (bool, PackageShape) Shape(params CompatibilityIssue[] issues) { var r = PublishPlanner.ForFallback(native, issues); return (r.Trim, r.Package); }
+
+        Assert.Equal((true, PackageShape.SingleFile), Shape());
+        Assert.Equal((true, PackageShape.SingleFile), Shape(Issue("IL3050")));
+        Assert.Equal((false, PackageShape.SingleFile), Shape(Issue("IL2026")));
+        Assert.Equal((false, PackageShape.Directory), Shape(Issue("IL2026"), Issue("IL3000")));
+    }
+
+    [Fact]
+    public void Unused_code_is_named_as_such_only_when_nothing_else_is_wrong()
+    {
+        const string unused = @"C:\app\A.cs(4,2): error IDE0051: Private member 'A.B' is unused [C:\app\App.csproj]";
+        const string same = @"C:\app\A.cs(4,2): error CS0414: The field 'A.B' is assigned but its value is never used [C:\app\App.csproj]";
+        const string broken = @"C:\app\A.cs(9,2): error CS1061: no such member [C:\app\App.csproj]";
+
+        Assert.Equal(1, AotWarningParser.OnlyUnusedCodeErrors(new[] { unused, same, "App.cs(1,1): warning CS0219: x" }));
+        Assert.Null(AotWarningParser.OnlyUnusedCodeErrors(new[] { unused, broken }));
+        Assert.Null(AotWarningParser.OnlyUnusedCodeErrors(new[] { "all good" }));
+    }
+
+    [Fact]
+    public void Unused_code_is_a_warning_while_working_and_an_error_at_publish()
+    {
+        string Rules(string profile) => File.ReadAllText(FullStackTests.RepoFile("eng", "build", $"cure-{profile}.globalconfig"));
+        foreach (var code in new[] { "IDE0005", "IDE0051", "IDE0052", "IDE0059", "CA1806", "CA1823" })
+        {
+            Assert.Contains($"dotnet_diagnostic.{code}.severity = warning", Rules("dev"));
+            Assert.Contains($"dotnet_diagnostic.{code}.severity = error", Rules("production"));
+            Assert.Contains($"dotnet_diagnostic.{code}.severity = error", Rules("strict"));
+        }
+        foreach (var profile in new[] { "dev", "production", "strict" })
+        {
+            Assert.DoesNotContain("IDE0058", Rules(profile)); // blames ordinary endpoint registrations
+            foreach (var unsure in new[] { "IDE0060", "CA1812" }) Assert.DoesNotContain($"{unsure}.severity = error", Rules(profile));
+        }
+    }
+
     [Fact]
     public void Explicit_axis_options_override_the_profile_bundle()
     {
         var (console, _, _) = NewConsole();
         var request = PublishCommand.BuildRequest(
-            new[] { "--target", "win-x64", "--profile", "lean-production", "--mode", "self-contained", "--opt", "size" },
+            new[] { "--target", "win-x64", "--profile", "lean-production", "--mode", "self-contained", "--opt", "speed" },
             console, projectOverride: @"C:\p\App.csproj");
 
-        Assert.Equal((DeploymentMode.SelfContained, QualityProfile.Production, OptimizationPolicy.Size),
+        Assert.Equal((DeploymentMode.SelfContained, QualityProfile.Production, OptimizationPolicy.Speed),
             (request!.Mode, request.Quality, request.Optimization));
     }
 

@@ -167,9 +167,9 @@ public static partial class SdkCommands
             return "security";
         if (code.StartsWith("IL", StringComparison.Ordinal) || code.StartsWith("CURE3", StringComparison.Ordinal) || code.StartsWith("LAI", StringComparison.Ordinal))
             return "compatibility";
-        if (code.StartsWith("CA18", StringComparison.Ordinal) || code.StartsWith("CURE4", StringComparison.Ordinal))
+        if (code.StartsWith("CA18", StringComparison.Ordinal) && code is not ("CA1806" or "CA1812" or "CA1823") || code.StartsWith("CURE4", StringComparison.Ordinal))
             return "performance";
-        if (code.StartsWith("CS", StringComparison.Ordinal) || code.StartsWith("CURE", StringComparison.Ordinal) || code.StartsWith("CA", StringComparison.Ordinal))
+        if (code.StartsWith("CS", StringComparison.Ordinal) || code is "IDE0005" or "IDE0051" or "IDE0052" or "IDE0059" or "IDE0060" || code.StartsWith("CURE", StringComparison.Ordinal) || code.StartsWith("CA", StringComparison.Ordinal))
             return "correctness";
         return "other";
     }

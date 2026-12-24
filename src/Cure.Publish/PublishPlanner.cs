@@ -38,9 +38,19 @@ public static class PublishPlanner
                 if (r.Trim)
                 {
                     args.Add("-p:PublishTrimmed=true");
+                    args.Add("-p:TrimMode=full");
                     args.Add("-p:TrimmerSingleWarn=false");
                 }
-                if (r.Package == PackageShape.SingleFile) args.Add("-p:PublishSingleFile=true");
+                else
+                {
+                    // Written out, so a value in the project file cannot contradict the manifest.
+                    args.Add("-p:PublishTrimmed=false");
+                }
+                if (r.Package == PackageShape.SingleFile)
+                {
+                    args.Add("-p:PublishSingleFile=true");
+                    args.Add("-p:EnableCompressionInSingleFile=" + (r.Compress ? "true" : "false"));
+                }
                 break;
 
             default:
@@ -60,8 +70,35 @@ public static class PublishPlanner
     public static string DescribeTrimming(PublishRequest r, DeploymentMode mode) => mode switch
     {
         DeploymentMode.NativeAot => "full (inherent to NativeAOT; guarded by the zero-warning gate)",
-        DeploymentMode.SelfContained when r.Trim => "full (PublishTrimmed, explicitly requested)",
+        DeploymentMode.SelfContained when r.Trim => "full (PublishTrimmed; guarded by the zero-warning gate)",
         _ => "disabled",
+    };
+
+    /// <summary>
+    /// What makes a small self-contained program wrong at run time: IL2xxx when code is trimmed away,
+    /// IL3000-IL3002 when everything sits in one file. Other IL3xxx warnings are about NativeAOT, and
+    /// CoreCLR runs that code.
+    /// </summary>
+    public static IReadOnlyList<CompatibilityIssue> SelfContainedBlockers(PublishRequest r, IEnumerable<CompatibilityIssue> issues) =>
+        issues.Where(i => r.Trim && IsTrimIssue(i) || r.Package == PackageShape.SingleFile && IsSingleFileIssue(i)).ToList();
+
+    public static bool IsTrimIssue(CompatibilityIssue issue) => issue.Code.StartsWith("IL2", StringComparison.Ordinal);
+
+    public static bool IsSingleFileIssue(CompatibilityIssue issue) => issue.Code is "IL3000" or "IL3001" or "IL3002";
+
+    /// <summary>The options that make a self-contained publish accept these issues, with a leading space.</summary>
+    public static string SwitchesWithout(IReadOnlyList<CompatibilityIssue> issues) =>
+        (issues.Any(IsTrimIssue) ? " --no-trim" : "") + (issues.Any(IsSingleFileIssue) ? " --package dir" : "");
+
+    /// <summary>
+    /// The accepted fallback for code NativeAOT refused. The same warnings would stop a trimmed build, so
+    /// trimming is off there; the manifest and the announcement say so.
+    /// </summary>
+    public static PublishRequest ForFallback(PublishRequest r, IReadOnlyList<CompatibilityIssue> issues) => r with
+    {
+        Trim = r.Trim && !issues.Any(IsTrimIssue),
+        Package = r.Package != PackageShape.Directory ? r.Package
+            : issues.Any(IsSingleFileIssue) ? PackageShape.Directory : PackageShape.SingleFile,
     };
 }
 
@@ -103,6 +140,32 @@ public static partial class AotWarningParser
             if (code.Length > 2 && !code.StartsWith("IL", StringComparison.Ordinal) && char.IsLetter(code[0])) return true;
         }
         return false;
+    }
+
+    private static readonly string[] UnusedCodes =
+    {
+        "CS0162", "CS0164", "CS0168", "CS0169", "CS0219", "CS0414", "CS8321", "CS9113",
+        "IDE0005", "IDE0051", "IDE0052", "IDE0059", "CA1806", "CA1823",
+    };
+
+    [GeneratedRegex(@"^\s*(?<at>.*?): error (?<code>[A-Z]+[0-9]+): ", RegexOptions.CultureInvariant)]
+    private static partial Regex ErrorRegex();
+
+    /// <summary>
+    /// How many places the build refused because code does nothing. Null when any other error is there
+    /// too: then the build is simply broken, and that message is the useful one.
+    /// </summary>
+    public static int? OnlyUnusedCodeErrors(IEnumerable<string> lines)
+    {
+        var places = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var line in lines)
+        {
+            var m = ErrorRegex().Match(line);
+            if (!m.Success) continue;
+            if (!UnusedCodes.Contains(m.Groups["code"].Value)) return null;
+            places.Add(m.Groups["at"].Value);
+        }
+        return places.Count == 0 ? null : places.Count;
     }
 
     public static bool LooksLikeMissingToolchain(IEnumerable<string> lines)

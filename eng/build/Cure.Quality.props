@@ -20,6 +20,22 @@
     <ThreadPoolMinThreads Condition="'$(ThreadPoolMinThreads)' == ''">256</ThreadPoolMinThreads>
   </PropertyGroup>
 
+  <!--
+    Unused code: warnings while you work, errors in production and strict (cure-*.globalconfig).
+    The compiler sees an unnecessary using only when it reads documentation comments, so that is
+    switched on here, without the documentation warnings and without shipping the file.
+    Switch all of it off with <CureUnusedCode>false</CureUnusedCode>.
+  -->
+  <PropertyGroup Condition="'$(CureUnusedCode)' != 'false'">
+    <EnforceCodeStyleInBuild Condition="'$(EnforceCodeStyleInBuild)' == ''">true</EnforceCodeStyleInBuild>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(CureUnusedCode)' != 'false' and '$(GenerateDocumentationFile)' == ''">
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <PublishDocumentationFile>false</PublishDocumentationFile>
+    <PublishDocumentationFiles>false</PublishDocumentationFiles>
+    <NoWarn>$(NoWarn);CS1570;CS1571;CS1572;CS1573;CS1574;CS1580;CS1581;CS1584;CS1587;CS1589;CS1590;CS1591;CS1592;CS1658;CS1710;CS1711;CS1712;CS1723;CS1734;CS1735</NoWarn>
+  </PropertyGroup>
+
   <PropertyGroup Condition="'$(CureQualityProfile)' == 'production' or '$(CureQualityProfile)' == 'strict'">
     <!-- Only selected correctness diagnostics are escalated; third-party warnings are not swept up. -->
     <WarningsAsErrors>$(WarningsAsErrors);nullable</WarningsAsErrors>

@@ -36,6 +36,17 @@ publish "worker-${native#linux-}" samples/reference-worker/ReferenceWorker.cspro
 "$OUT/api-${native#linux-}/ReferenceApi" --smoke >/dev/null 2>&1;      check "api $native jalan di host build" $?
 "$OUT/worker-${native#linux-}/ReferenceWorker" --smoke >/dev/null 2>&1; check "worker $native jalan di host build" $?
 
+# Batas ukuran API acuan tanpa simbol debug, dalam MiB. Lebih tinggi daripada Windows (eng/e2e.ps1):
+# tabel unwind ikut di biner, dan data sudah dipadatkan .NET juga pada mode balanced (12,64 MB).
+shipped() { find "$1" -type f ! -name '*.dbg' ! -name '*.pdb' ! -name cure-publish.json -printf '%s\n' 2>/dev/null | awk -v max="$2" '{s+=$1} END {printf "       %.2f MB\n", s/1048576; exit !(s>0 && s/1048576<max)}'; }
+shipped "$OUT/api-${native#linux-}" 12.5; check "ukuran: NativeAOT bawaan di bawah 12,5 MB" $?
+$CURE publish --project samples/reference-api/ReferenceApi.csproj --target "$native" --mode self-contained --output "$OUT/self" >"$OUT/self.log" 2>&1
+check "publish self-contained kecil" $?
+shipped "$OUT/self" 15; check "ukuran: self-contained bawaan di bawah 15 MB" $?
+"$OUT/self/ReferenceApi" --smoke >/dev/null 2>&1; check "self-contained kecil jalan" $?
+$CURE publish --project samples/aot-incompatible/AotIncompatible.csproj --target "$native" --mode self-contained --output "$OUT/badtrim" >"$OUT/badtrim.log" 2>&1
+[ $? -eq 3 ] && grep -q -- "--no-trim" "$OUT/badtrim.log"; check "trim: kode yang akan rusak ditolak = exit 3" $?
+
 $CURE publish --project samples/aot-incompatible/AotIncompatible.csproj --target "$native" --output "$OUT/bad" >/dev/null 2>&1
 [ $? -eq 3 ]; check "sampel tak kompatibel = exit 3" $?
 # Publish kedua memakai folder obj yang sudah terisi: gerbang tidak boleh lolos karena build inkremental.

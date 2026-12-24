@@ -30,10 +30,13 @@ case_generate() { # $1 = worker | console
   if [ "$kind" = console ]; then
     cat >Program.cs <<'CS'
 if (args.Contains("--smoke")) { Console.WriteLine("smoke: ok"); return 0; }
-return TodoCommand.Run(args);
+return TodoCommand.Run();
 CS
   fi
   cure build -p:CureQualityProfile=strict >"$log" 2>&1 && has "0 Warning" "$log"; check "$kind: lolos profil strict tanpa peringatan" $? "$log"
+  printf 'namespace Demo;\npublic static class Unused { private static void Nobody() { } }\n' >Unused.cs
+  cure publish --target linux-x64 >"$log" 2>&1; [ $? = 6 ] && has "1 unused part" "$log"; check "$kind: publish menolak kode mati" $? "$log"
+  rm Unused.cs
   cure publish --target linux-x64 >"$log" 2>&1; check "$kind: publish NativeAOT lolos gerbang" $? "$log"
   ! has "NU1903" "$log"; check "$kind: publish tanpa peringatan keamanan NU1903" $? "$log"
   timeout 9 "artifacts/publish/linux-x64/native-aot/Demo" >"$root/run.txt" 2>&1

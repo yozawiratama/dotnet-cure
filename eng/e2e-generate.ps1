@@ -27,7 +27,7 @@ $jobs = foreach ($case in "site", "worker", "console") {
         if ($case -eq "console") {
             Set-Content (Join-Path $dir "Program.cs") 'if (args.Contains("--smoke")) { Console.WriteLine("smoke: ok"); return 0; }
 Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new Invoice(7), CureJsonContext.Default.Invoice));
-return TodoCommand.Run(args);'
+return TodoCommand.Run();'
         }
         $r = Cure $dir build "-p:CureQualityProfile=strict"
         Check "lolos profil strict tanpa peringatan" ($r.Code -eq 0 -and $r.Out -match "0 Warning") $r.Out

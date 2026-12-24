@@ -191,7 +191,7 @@ public static partial class GenerateCommand
         else if (kind == "service")
             yield return L.T($"This kind of project has no container: use it with 'new {name}Service()'.", $"Proyek jenis ini tidak memakai container: pakai dengan 'new {name}Service()'.");
         else if (kind is "command" or "feature")
-            yield return L.T($"Call it from Program.cs:  return {name}Command.Run(args);", $"Panggil dari Program.cs:  return {name}Command.Run(args);");
+            yield return L.T($"Call it from Program.cs:  return {name}Command.Run();", $"Panggil dari Program.cs:  return {name}Command.Run();");
     }
 
     // ---- names -------------------------------------------------------------------------------------
@@ -378,7 +378,7 @@ public static partial class GenerateCommand
                 ? $"        var service = new {name}Service();\n        Console.WriteLine($\"{name}: {{service.All().Count}}\");\n"
                 : $"        Console.WriteLine($\"{name}: {{args.Length}} argument(s)\");\n";
             pieces.Add(new($"{name}Command.cs", name + "Command", head
-                + $"public static class {name}Command\n{{\n    /// <returns>The exit code of the program.</returns>\n    public static int Run(string[] args)\n    {{\n{body}        return 0;\n    }}\n}}\n"));
+                + $"public static class {name}Command\n{{\n    /// <returns>The exit code of the program.</returns>\n    public static int Run()\n    {{\n{body}        return 0;\n    }}\n}}\n"));
         }
         return pieces;
     }

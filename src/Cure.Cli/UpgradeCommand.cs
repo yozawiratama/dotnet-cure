@@ -99,6 +99,10 @@ public static class UpgradeCommand
             console.Plain(L.T("This project has no record of what Cure wrote, so an edit of yours in cure/ cannot be recognised. The backup has it.",
                 "Proyek ini tidak punya catatan isi yang ditulis Cure, jadi suntinganmu di cure/ tidak bisa dikenali. Cadangannya menyimpannya."));
 
+        if (present && (recorded?.Revision ?? 0) < UnusedCodeRevision)
+            console.Plain(L.T("New in this version: unused code gives a warning in a build, and 'publish' refuses it. Remove it, or set <CureUnusedCode>false</CureUnusedCode> in the project file.",
+                "Baru di versi ini: kode yang tidak terpakai memberi peringatan saat build, dan 'publish' menolaknya. Hapus, atau tulis <CureUnusedCode>false</CureUnusedCode> di berkas proyek."));
+
         if (!dry)
         {
             if (replace || !present)
@@ -117,6 +121,9 @@ public static class UpgradeCommand
             : L.T($"Done. Now run '{ProductInfo.CommandName} build': newer checks may find something an older cure did not.", $"Selesai. Sekarang jalankan '{ProductInfo.CommandName} build': pemeriksaan baru bisa menemukan yang dulu terlewat."));
         return ExitCodes.Ok;
     }
+
+    /// <summary>The first cure/ folder that refuses unused code: an older project may stop publishing.</summary>
+    private const int UnusedCodeRevision = 3;
 
     private static bool IsLink(string path) => Directory.Exists(path) && new DirectoryInfo(path).LinkTarget is not null;
 

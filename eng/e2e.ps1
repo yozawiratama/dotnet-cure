@@ -1,12 +1,12 @@
 # Uji ujung-ke-ujung .NET Cure lewat CLI yang sebenarnya.
 # Pemakaian: pwsh eng/e2e.ps1 [-WorkDir <folder kosong>] [-SkipLinux] [-Parallel]
-# -Parallel menjalankan keempat bagian bersamaan, masing-masing di foldernya sendiri; pemeriksaannya sama.
+# -Parallel menjalankan keenam bagian bersamaan, masing-masing di foldernya sendiri; pemeriksaannya sama.
 # Setiap pemeriksaan adalah klaim yang bisa gagal; skrip keluar 1 bila ada yang gagal.
 param(
     [string]$WorkDir = (Join-Path ([System.IO.Path]::GetTempPath()) ("cure-e2e-" + [guid]::NewGuid().ToString("N").Substring(0, 8))),
     [switch]$SkipLinux,
     [switch]$Parallel,
-    [ValidateSet("all", "core", "shop", "imports", "web")][string]$Part = "all",
+    [ValidateSet("all", "core", "shop", "imports", "web", "size", "unused")][string]$Part = "all",
     [switch]$NoBuild
 )
 $ErrorActionPreference = "Stop"
@@ -34,7 +34,7 @@ if (-not $NoBuild) {
 }
 if ($Parallel) {
     New-Item -ItemType Directory -Force $WorkDir | Out-Null
-    $runs = foreach ($p in "core", "shop", "imports", "web") {
+    $runs = foreach ($p in "core", "shop", "imports", "web", "size", "unused") {
         $a = @("-NoProfile", "-File", $PSCommandPath, "-NoBuild", "-Part", $p, "-WorkDir", (Join-Path $WorkDir $p))
         if ($SkipLinux) { $a += "-SkipLinux" }
         $log = Join-Path $WorkDir "$p.log"
@@ -202,7 +202,7 @@ await app.RunAsync();
     Push-Location $bad
     $r1 = Cure publish --target win-x64
     $r2 = Cure publish --target win-x64   # kedua kali: build inkremental tidak boleh meloloskan
-    Check "AOT tak kompatibel = exit 3" ($r1.Code -eq 3 -and $r1.Out -match "IL2026" -and $r1.Out -match "IL3050")
+    Check "AOT tak kompatibel = exit 3" ($r1.Code -eq 3 -and $r1.Out -match "IL2026" -and $r1.Out -match "IL3050" -and $r1.Out -match "--mode self-contained --no-trim")
     Check "AOT tak kompatibel, publish ulang tetap exit 3" ($r2.Code -eq 3)
     Check "artefak yang ditolak tidak tertinggal" (-not (Test-Path "artifacts\publish\win-x64\native-aot") -and -not (Test-Path "artifacts\publish\win-x64\native-aot.staging"))
     $r = Cure publish --target win-x64 --allow-fallback self-contained
@@ -210,6 +210,85 @@ await app.RunAsync();
     Check "fallback hanya eksplisit, tercatat di manifest" ($r.Code -eq 0 -and $r.Out -match "EXPLICIT FALLBACK" -and $m.deploymentMode -eq "self-contained" -and $m.requestedDeploymentMode -eq "native-aot" -and $m.requiresCoreClr -eq $true)
     $r = Cure publish --target win-x64 --allow-fallback framework-dependent
     Check "framework-dependent bukan fallback yang sah = exit 2" ($r.Code -eq 2)
+    Pop-Location
+
+    }
+    if (Want "size") {
+    # --- kecil sebagai bawaan ----------------------------------------------------------------
+    # Batas ukuran API acuan, tanpa simbol debug (MiB). Naik hanya dengan alasan yang dicatat.
+    $nativeLimit = 11.5; $selfLimit = 14
+    function ShippedMB([string]$d) { [math]::Round((Get-ChildItem $d -Recurse -File | Where-Object { $_.Extension -ne ".pdb" -and $_.Name -ne "cure-publish.json" } | Measure-Object Length -Sum).Sum / 1MB, 2) }
+    $api = Join-Path $repo "samples\reference-api\ReferenceApi.csproj"
+    $r = Cure publish --project $api --target win-x64 --output "$WorkDir\native"
+    $mb = if ($r.Code -eq 0) { ShippedMB "$WorkDir\native" } else { 9999 }
+    Check "ukuran: NativeAOT bawaan di bawah $nativeLimit MB" ($mb -lt $nativeLimit) "$mb MB"
+    & "$WorkDir\native\ReferenceApi.exe" --smoke | Out-Null
+    Check "ukuran: hasil NativeAOT kecil jalan" ($LASTEXITCODE -eq 0)
+    $r = Cure publish --project $api --target win-x64 --mode self-contained --output "$WorkDir\self"
+    $mb = if ($r.Code -eq 0) { ShippedMB "$WorkDir\self" } else { 9999 }
+    Check "ukuran: self-contained bawaan di bawah $selfLimit MB" ($mb -lt $selfLimit) "$mb MB"
+    & "$WorkDir\self\ReferenceApi.exe" --smoke | Out-Null
+    $m = Get-Content "$WorkDir\self\cure-publish.json" -Raw | ConvertFrom-Json
+    Check "ukuran: self-contained kecil jalan, manifest mencatat trim dan kompresi" ($LASTEXITCODE -eq 0 -and $m.trimming -match "^full" -and $m.compressed -and $m.singleFile)
+    $r = Cure publish --project $api --target win-x64 --opt balanced --output "$WorkDir\balanced"
+    $mb = if ($r.Code -eq 0) { ShippedMB "$WorkDir\balanced" } else { 0 }
+    Check "ukuran: --opt balanced melewati batas (kontrol negatif)" ($mb -gt $nativeLimit) "$mb MB"
+
+    Copy-Item (Join-Path $repo "samples\aot-incompatible") "$WorkDir\BadTrim" -Recurse
+    Remove-Item "$WorkDir\BadTrim\bin", "$WorkDir\BadTrim\obj", "$WorkDir\BadTrim\artifacts" -Recurse -Force -ErrorAction SilentlyContinue
+    Push-Location "$WorkDir\BadTrim"
+    $r = Cure publish --target win-x64 --mode self-contained
+    Check "trim: kode yang akan rusak ditolak = exit 3, dengan jalan keluar" ($r.Code -eq 3 -and $r.Out -match "IL2026" -and $r.Out -match "--mode self-contained --no-trim" -and -not (Test-Path "artifacts\publish\win-x64\self-contained")) "exit $($r.Code)"
+    $r = Cure publish --target win-x64 --mode self-contained --no-trim
+    Check "trim: --no-trim menerima program yang lebih besar" ($r.Code -eq 0) "exit $($r.Code)"
+    $r = Cure publish --target win-x64 --allow-fallback self-contained
+    $m = Get-Content "artifacts\publish\win-x64\native-aot\cure-publish.json" -Raw | ConvertFrom-Json
+    Check "trim: fallback tanpa trim diumumkan dan dicatat" ($r.Code -eq 0 -and $r.Out -match "trimming: off" -and $m.trimming -eq "disabled" -and $m.compressed)
+    Pop-Location
+
+    }
+    if (Want "unused") {
+    # --- kode mati: dibuang dari program, dan ditolak saat publish ---------------------------
+    $r = Cure new worker DemoDead
+    Push-Location DemoDead
+    $program = Get-Content Program.cs -Raw
+    Set-Content Dead.cs @"
+namespace DemoDead;
+public static class Alive { public static string Say() => "QLIVQLIVQLIVQLIV"; }
+public static class Dead { public static string Say() => "QDEDQDEDQDEDQDED"; }
+"@
+    Set-Content Program.cs ($program -replace '(?m)^var ', "Console.WriteLine(DemoDead.Alive.Say());`nvar ")
+    $r = Cure publish --target win-x64
+    $exe = Join-Path $PWD "artifacts\publish\win-x64\native-aot\DemoDead.exe"
+    $bytes = if (Test-Path $exe) { [System.IO.File]::ReadAllBytes($exe) } else { [byte[]]@() }
+    # Penanda diulang karena kompilator memecah data panjang. Teks bisa mulai di alamat genap atau ganjil, jadi berkas dibaca dua kali.
+    $text = if ($bytes.Length) { [System.Text.Encoding]::Unicode.GetString($bytes) + [System.Text.Encoding]::Unicode.GetString($bytes, 1, $bytes.Length - 1) } else { "" }
+    Check "kode mati: yang tak terjangkau hilang dari program, yang dipakai ada" ($r.Code -eq 0 -and $text.Contains("QLIV") -and -not $text.Contains("QDED")) "exit $($r.Code)"
+    Set-Content Unused.cs @"
+using System.Text;
+namespace DemoDead;
+public static class Unused
+{
+    public static int Run(int a)
+    {
+        int never = Math.Max(a, 2);
+        "x".Trim();
+        return a;
+    }
+    private static void Nobody() { }
+}
+"@
+    $r = Cure build
+    $all = -not ("IDE0005", "IDE0051", "IDE0059", "CA1806" | Where-Object { $r.Out -notmatch "warning $_" })
+    Check "kode mati: build biasa memperingatkan keempatnya dan tetap jadi" ($r.Code -eq 0 -and $all) "exit $($r.Code)"
+    $r = Cure publish --target win-x64
+    Check "kode mati: publish menolak = exit 6 dan menyebut sebabnya" ($r.Code -eq 6 -and $r.Out -match "4 unused part\(s\)") "exit $($r.Code)"
+    $r = Cure publish --target win-x64 --mode self-contained
+    Check "kode mati: self-contained juga menolak" ($r.Code -eq 6 -and $r.Out -match "4 unused part\(s\)") "exit $($r.Code)"
+    Set-Content Unused.cs "namespace DemoDead;`npublic static class Unused { public static int Run(int a) => a; }"
+    $r = Cure publish --target win-x64
+    Check "kode mati: setelah dibersihkan publish berhasil" ($r.Code -eq 0) "exit $($r.Code)"
+    Check "kode mati: berkas dokumentasi XML tidak ikut dikirim" (-not (Get-ChildItem "artifacts\publish\win-x64\native-aot" -Filter *.xml))
     Pop-Location
 
     }

@@ -350,8 +350,8 @@ internal static class HelpText
             Independent axes (an explicit option wins over --profile):
               --mode <native|self-contained|framework-dependent>   default: native
               --quality <dev|production|strict>                    default: production
-              --opt <size|balanced|speed>                          default: balanced
-              --package <dir|single-file|container>                default: dir
+              --opt <size|balanced|speed>                          default: size
+              --package <dir|single-file|container>                default: dir; self-contained: single-file
               --profile <name>   bundles: lean-production, lean-native, lean-self-contained,
                                  lean-framework-dependent, lean-dev, lean-strict
 
@@ -363,14 +363,15 @@ internal static class HelpText
               --cross                     NativeAOT for another OS (experimental: linux-x64 from Windows;
                                           downloads the zig link toolchain from NuGet)
               --ready-to-run              Startup optimisation for CoreCLR modes (not NativeAOT)
-              --trim                      Full trimming for self-contained (an explicit decision)
+              --no-trim                   Self-contained: keep all of .NET, for libraries that trimming breaks
+              --no-compress               Self-contained: do not compress the single file
               --invariant-globalization   Drop ICU data (changes culture behaviour; opt-in)
               --build-image               Build the container image with docker and measure its size
               --save-baseline             Save this build's size as the comparison baseline
               --project <csproj>          default: the only .csproj in the working folder
               --output <dir>              default: artifacts/publish/<rid>/<mode>
 
-            Exit codes: 0 success, 3 not AOT-compatible, 4 unsupported target,
+            Exit codes: 0 success, 3 not compatible with AOT or trimming, 4 unsupported target,
                         5 native toolchain missing, 6 build failed.
             """,
         ["smoke"] = $"""
@@ -517,8 +518,8 @@ internal static class HelpText
             Sumbu yang terpisah (opsi eksplisit menang atas --profile):
               --mode <native|self-contained|framework-dependent>   default: native
               --quality <dev|production|strict>                    default: production
-              --opt <size|balanced|speed>                          default: balanced
-              --package <dir|single-file|container>                default: dir
+              --opt <size|balanced|speed>                          default: size
+              --package <dir|single-file|container>                default: dir; self-contained: single-file
               --profile <nama>   bundel: lean-production, lean-native, lean-self-contained,
                                  lean-framework-dependent, lean-dev, lean-strict
 
@@ -530,14 +531,15 @@ internal static class HelpText
               --cross                     NativeAOT untuk OS lain (eksperimental: linux-x64 dari Windows;
                                           mengunduh toolchain link zig dari NuGet)
               --ready-to-run              Optimasi start untuk mode CoreCLR (bukan NativeAOT)
-              --trim                      Trimming penuh untuk self-contained (keputusan eksplisit)
+              --no-trim                   Self-contained: bawa seluruh .NET, untuk pustaka yang rusak bila di-trim
+              --no-compress               Self-contained: jangan kompresi berkas tunggalnya
               --invariant-globalization   Buang data ICU (mengubah perilaku budaya; opt-in)
               --build-image               Bangun image container dengan docker dan ukur ukurannya
               --save-baseline             Simpan ukuran build ini sebagai baseline pembanding
               --project <csproj>          default: satu-satunya .csproj di folder kerja
               --output <dir>              default: artifacts/publish/<rid>/<mode>
 
-            Kode keluar: 0 sukses, 3 tidak kompatibel AOT, 4 target tak didukung,
+            Kode keluar: 0 sukses, 3 tidak kompatibel AOT atau trimming, 4 target tak didukung,
                          5 toolchain native hilang, 6 build gagal.
             """,
         ["smoke"] = $"""

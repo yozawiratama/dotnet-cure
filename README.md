@@ -233,7 +233,7 @@ memory of regular .NET, and ship about an eighth of the size. The programs are i
 - **nuget.org:** no package yet; install from source as above.
 - **Mobile, games, and WebAssembly:** nothing has been tried.
 - **Independent review:** none so far. All tests are the author's own, run on one Windows machine and its
-  Ubuntu under WSL. The CI workflow is written but has not run yet.
+  Ubuntu under WSL.
 
 ## Learn more
 

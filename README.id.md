@@ -233,7 +233,7 @@ separuh memori .NET biasa, dan mengirim sekitar seperdelapan ukurannya. Programn
 - **nuget.org:** belum ada paketnya; pasang dari sumber seperti di atas.
 - **Mobile, game, dan WebAssembly:** belum dicoba sama sekali.
 - **Pemeriksaan independen:** belum ada. Semua tes dijalankan pembuatnya sendiri, di satu mesin Windows dan
-  Ubuntu di dalam WSL-nya. Alur CI sudah ditulis tetapi belum pernah berjalan.
+  Ubuntu di dalam WSL-nya.
 
 ## Belajar lebih jauh
 

@@ -191,8 +191,13 @@ needs no .NET; a Linux machine does need libicu and OpenSSL, and the manifest sa
 
 | The sample API, without debug symbols | Size |
 |---|---|
-| NativeAOT, the default | about 12.5 MB |
-| Self-contained .NET | about 105 MB |
+| NativeAOT, the default | 10.7 MB on Windows, 12.3 MB on Linux |
+| Self-contained, small by default | 13.2 MB on Windows, 14.8 MB on Linux |
+| Self-contained with plain `dotnet publish` | about 105 MB |
+
+Code that nothing reaches is left out of the program. And code that does nothing does not get that far: an
+unused variable, `using`, or private method is a warning while you work and stops `cure publish`.
+Self-contained is the way out when a library cannot run as NativeAOT.
 
 Debug symbols are written next to the program as separate, larger files. You do not have to ship them.
 
@@ -219,12 +224,15 @@ so ignore small gaps.
 | | Requests/second | Memory | Size |
 |---|---:|---:|---:|
 | Rust | 39,449 | 9.4 MB | 0.95 MB |
-| **Cure, NativeAOT** | **28,794** | **28.4 MB** | **12.5 MB** |
+| **Cure, NativeAOT** | **28,794** | **28.4 MB** | **10.7 MB** |
 | .NET, JIT | 25,939 | 57.2 MB | 105.5 MB |
 | Go | 19,362 | 20.7 MB | 5.81 MB |
 
+Speed and memory were measured with `--opt balanced` (12.5 MB). The size is that of today's default; two
+request types timed with both had medians within 3% of each other.
+
 Rust wins on all three, and Go is smaller. What Cure shows is that you can stay in C#, use about half the
-memory of regular .NET, and ship about an eighth of the size. The programs are in
+memory of regular .NET, and ship about a tenth of the size. The programs are in
 [`benchmarks/`](benchmarks).
 
 ## Not there yet

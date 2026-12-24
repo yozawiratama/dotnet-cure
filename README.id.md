@@ -191,8 +191,13 @@ perlu .NET. Mesin Linux tetap perlu libicu dan OpenSSL, dan manifest menyebutkan
 
 | API contoh, tanpa simbol debug | Ukuran |
 |---|---|
-| NativeAOT, bawaan | sekitar 12,5 MB |
-| .NET self-contained | sekitar 105 MB |
+| NativeAOT, bawaan | 10,7 MB di Windows, 12,3 MB di Linux |
+| Self-contained, kecil sejak bawaan | 13,2 MB di Windows, 14,8 MB di Linux |
+| Self-contained dari `dotnet publish` biasa | sekitar 105 MB |
+
+Kode yang tidak terjangkau tidak ikut ke program. Kode yang tidak berguna malah tidak sampai sejauh itu:
+variabel, `using`, atau metode privat yang tidak dipakai jadi peringatan selagi kamu bekerja, dan menghentikan
+`cure publish`. Self-contained adalah jalan keluar bila ada pustaka yang tidak bisa jalan sebagai NativeAOT.
 
 Simbol debug ditulis di sampingnya sebagai berkas terpisah yang lebih besar. Berkas itu tidak perlu ikut dikirim.
 
@@ -219,12 +224,15 @@ abaikan perbedaan kecil.
 | | Permintaan/detik | Memori | Ukuran |
 |---|---:|---:|---:|
 | Rust | 39.449 | 9,4 MB | 0,95 MB |
-| **Cure, NativeAOT** | **28.794** | **28,4 MB** | **12,5 MB** |
+| **Cure, NativeAOT** | **28.794** | **28,4 MB** | **10,7 MB** |
 | .NET, JIT | 25.939 | 57,2 MB | 105,5 MB |
 | Go | 19.362 | 20,7 MB | 5,81 MB |
 
+Kecepatan dan memori diukur dengan `--opt balanced` (12,5 MB). Ukurannya milik bawaan sekarang; dua jenis
+permintaan yang diukur dengan keduanya punya median yang berselisih paling besar 3%.
+
 Rust menang di ketiganya, dan Go lebih kecil. Yang ditunjukkan Cure: kamu bisa tetap di C#, memakai sekitar
-separuh memori .NET biasa, dan mengirim sekitar seperdelapan ukurannya. Programnya ada di
+separuh memori .NET biasa, dan mengirim sekitar sepersepuluh ukurannya. Programnya ada di
 [`benchmarks/`](benchmarks).
 
 ## Yang belum ada

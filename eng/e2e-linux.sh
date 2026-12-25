@@ -1,5 +1,5 @@
 #!/bin/bash
-# Uji .NET Cure di host Linux: build, tes, publish NativeAOT, gerbang tanpa-downgrade.
+# Uji DotCure di host Linux: build, tes, publish NativeAOT, gerbang tanpa-downgrade.
 # Pemakaian: eng/e2e-linux.sh <folder-keluaran>
 # Prasyarat: .NET SDK (lihat global.json), clang, zlib1g-dev. Untuk linux-arm64 dari x64:
 #   gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu. Tanpa itu bagian arm64 dilewati dan dilaporkan.

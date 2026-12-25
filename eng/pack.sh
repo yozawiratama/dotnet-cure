@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Packs .NET Cure into a local NuGet feed: the `cure` tool and the Cure.* libraries.
+# Packs DotCure into a local NuGet feed: the `cure` tool and the Cure.* libraries.
 # Usage: eng/pack.sh [feed-folder]
-# Then:  dotnet tool install --global dotnet-cure --add-source <feed-folder>
+# Then:  dotnet tool install --global dotcure --add-source <feed-folder>
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 feed="${1:-$root/artifacts/feed}"

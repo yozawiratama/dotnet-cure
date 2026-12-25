@@ -1,5 +1,5 @@
 #!/bin/bash
-# Uji fitur .NET Cure di Linux x64 lewat tool yang dipasang dari paket, seperti pengguna memasangnya:
+# Uji fitur DotCure di Linux x64 lewat tool yang dipasang dari paket, seperti pengguna memasangnya:
 # cure new, dev, generate, front end, publikasi, dan upgrade proyek tiga generasi lama.
 # Pemakaian: eng/e2e-linux-features.sh <folder-keluaran>
 # Prasyarat: SDK (global.json), clang, zlib1g-dev, Node.js, curl, script (util-linux), riwayat git lengkap.
@@ -16,7 +16,7 @@ has() { grep -qE "$1" "$2"; }
 
 dotnet pack "$REPO/src/Cure.Cli/Cure.Cli.csproj" -c Release -o "$OUT/feed" -v q >"$OUT/log/pack.log" 2>&1
 rm -rf "$OUT/tool"
-(cd "$OUT" && dotnet tool install dotnet-cure --tool-path "$OUT/tool" --add-source "$OUT/feed" --no-cache) >"$OUT/log/install.log" 2>&1
+(cd "$OUT" && dotnet tool install dotcure --tool-path "$OUT/tool" --add-source "$OUT/feed" --no-cache) >"$OUT/log/install.log" 2>&1
 check "tool terpasang dari paket" $? "$OUT/log/install.log"
 export PATH="$OUT/tool:$PATH"
 

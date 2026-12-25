@@ -1,6 +1,6 @@
 {
-  "displayName": ".NET Cure (eksperimental)",
-  "description": "Perintah cure, diagnostik di panel Problems, pemilih target, dan laporan publish untuk proyek .NET Cure.",
+  "displayName": "DotCure (eksperimental)",
+  "description": "Perintah cure, diagnostik di panel Problems, pemilih target, dan laporan publish untuk proyek DotCure.",
   "cmd.new": "Proyek baru…",
   "cmd.build": "Build",
   "cmd.test": "Test",

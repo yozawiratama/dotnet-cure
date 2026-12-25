@@ -1,13 +1,13 @@
 namespace Cure.Core;
 
 /// <summary>
-/// Satu-satunya tempat nama produk hidup. Nama masih sementara (eksperimental);
+/// Satu-satunya tempat nama produk hidup. Ditulis DotCure, tampil sebagai .CURE;
 /// menggantinya cukup di sini dan di Directory.Build.props.
 /// </summary>
 public static class ProductInfo
 {
-    public const string ProductName = ".NET Cure";
-    public const string PackageId = "dotnet-cure";
+    public const string ProductName = "DotCure";
+    public const string PackageId = "dotcure";
     public const string CommandName = "cure";
     public const string ProfilePrefix = "lean-";
     public const string ManifestFileName = "cure-publish.json";

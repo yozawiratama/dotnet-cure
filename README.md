@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/banner.svg" alt=".NET Cure: Build Better. Ship Smaller." width="100%">
+  <img src="assets/banner.svg" alt=".CURE: Build Better. Ship Smaller." width="100%">
 </p>
 
 <p align="center">
@@ -9,10 +9,10 @@
 </p>
 
 <p align="center">
-  <b>English</b> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="https://github.com/yozawiratama/cure-docs">Documentation</a>
+  <b>English</b> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="https://github.com/yozawiratama/dotcure-docs">Documentation</a>
 </p>
 
-**.NET Cure is one command, `cure`, on top of the official .NET SDK.** It creates a project, writes the
+**DotCure (.CURE) is one command, `cure`, on top of the official .NET SDK.** It creates a project, writes the
 wiring you would otherwise forget, checks it while you build, and publishes a small native program that
 runs on a machine without .NET.
 
@@ -29,7 +29,7 @@ await app.RunAsync();
 It is still plain C# and ASP.NET Core. No new language, no new runtime, no fork.
 
 > [!NOTE]
-> Version 0.1 is an experiment, and the name is temporary. It is ready to try, not to run your business on.
+> Version 0.1 is an experiment. It is ready to try, not to run your business on.
 
 ## Why
 
@@ -57,17 +57,17 @@ in the folder where you keep your projects.
 **Windows** (PowerShell)
 
 ```powershell
-git clone https://github.com/yozawiratama/dotnet-cure
-powershell -ExecutionPolicy Bypass -File dotnet-cure\eng\pack.ps1
-dotnet tool install --global dotnet-cure --source .\dotnet-cure\artifacts\feed
+git clone https://github.com/yozawiratama/dotcure
+powershell -ExecutionPolicy Bypass -File dotcure\eng\pack.ps1
+dotnet tool install --global dotcure --source .\dotcure\artifacts\feed
 ```
 
 **Linux** (bash)
 
 ```bash
-git clone https://github.com/yozawiratama/dotnet-cure
-bash dotnet-cure/eng/pack.sh
-dotnet tool install --global dotnet-cure --source ./dotnet-cure/artifacts/feed
+git clone https://github.com/yozawiratama/dotcure
+bash dotcure/eng/pack.sh
+dotnet tool install --global dotcure --source ./dotcure/artifacts/feed
 ```
 
 Open a new terminal and check your machine:
@@ -87,9 +87,22 @@ cure doctor
 
 </details>
 
+<details>
+<summary>You installed it before under its old name, <code>dotnet-cure</code></summary>
+
+Both packages provide the command `cure`, so remove the old one before you install `dotcure`:
+
+```
+dotnet tool uninstall --global dotnet-cure
+```
+
+Your projects keep working; nothing in them has to change.
+
+</details>
+
 ## Write your first feature
 
-Create the project next to `dotnet-cure`, not inside it:
+Create the project next to `dotcure`, not inside it:
 
 ```
 cure new api Shop
@@ -245,7 +258,7 @@ memory of regular .NET, and ship about a tenth of the size. The programs are in
 
 ## Learn more
 
-The [documentation](https://github.com/yozawiratama/cure-docs) has step-by-step tutorials in English and
+The [documentation](https://github.com/yozawiratama/dotcure-docs) has step-by-step tutorials in English and
 Indonesian: a larger API, a front end, a command-line tool, a background service, and publishing.
 
 ## Work on Cure itself
@@ -265,7 +278,7 @@ dotnet test tests/Cure.Tests/Cure.Tests.csproj
 | `tests/`, `eng/e2e*` | Unit tests and end-to-end scripts for Windows and Linux |
 | `editors/vscode` | The VS Code extension |
 
-Found something broken or confusing? [Open an issue](https://github.com/yozawiratama/dotnet-cure/issues)
+Found something broken or confusing? [Open an issue](https://github.com/yozawiratama/dotcure/issues)
 with the command you ran and what it printed.
 
 ## License

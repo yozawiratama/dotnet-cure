@@ -1,12 +1,12 @@
 {
-  "name": "dotnet-cure",
+  "name": "dotcure",
   "displayName": "%displayName%",
   "description": "%description%",
   "version": "0.1.0",
   "publisher": "cure-experimental",
   "license": "MIT",
   "private": true,
-  "repository": { "type": "git", "url": "https://github.com/yozawiratama/dotnet-cure.git", "directory": "editors/vscode" },
+  "repository": { "type": "git", "url": "https://github.com/yozawiratama/dotcure.git", "directory": "editors/vscode" },
   "engines": { "vscode": "^1.90.0" },
   "categories": ["Other", "Snippets"],
   "main": "./extension.js",
@@ -35,7 +35,7 @@
       ]
     },
     "configuration": {
-      "title": ".NET Cure",
+      "title": "DotCure",
       "properties": {
         "cure.path": {
           "type": "string",

@@ -1,4 +1,4 @@
-// VS Code extension for .NET Cure. Deliberately thin: the `cure` CLI does all the work;
+// VS Code extension for DotCure. Deliberately thin: the `cure` CLI does all the work;
 // the extension only calls it, puts its diagnostics in the Problems panel, and shows the manifest.
 const vscode = require('vscode');
 const path = require('path');

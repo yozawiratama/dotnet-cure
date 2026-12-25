@@ -1,4 +1,4 @@
-# Uji ujung-ke-ujung .NET Cure lewat CLI yang sebenarnya.
+# Uji ujung-ke-ujung DotCure lewat CLI yang sebenarnya.
 # Pemakaian: pwsh eng/e2e.ps1 [-WorkDir <folder kosong>] [-SkipLinux] [-Parallel]
 # -Parallel menjalankan keenam bagian bersamaan, masing-masing di foldernya sendiri; pemeriksaannya sama.
 # Setiap pemeriksaan adalah klaim yang bisa gagal; skrip keluar 1 bila ada yang gagal.

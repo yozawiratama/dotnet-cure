@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": ".NET Cure project configuration",
+  "title": "DotCure project configuration",
   "type": "object",
   "properties": {
     "autoImport": {

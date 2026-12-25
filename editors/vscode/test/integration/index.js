@@ -13,7 +13,7 @@ async function run() {
   const results = [];
   const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail: detail === undefined ? '' : String(detail) });
   try {
-    const ext = vscode.extensions.getExtension('cure-experimental.dotnet-cure');
+    const ext = vscode.extensions.getExtension('cure-experimental.dotcure');
     check('extension ditemukan', ext);
     await ext.activate();
     check('extension aktif', ext.isActive);

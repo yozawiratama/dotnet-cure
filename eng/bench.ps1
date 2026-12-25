@@ -25,7 +25,7 @@ function Add-Candidate($name, $what, $exe, $argList, $envMap, $port, $note) {
 
 # 1) Aplikasi acuan Cure (NativeAOT) dan 2) ASP.NET Core biasa (NativeAOT), lewat cure publish.
 & $cure publish --project (Join-Path $repo "samples\reference-api\ReferenceApi.csproj") --target win-x64 --output "$work\cure" | Out-Null
-if ($LASTEXITCODE -eq 0) { Add-Candidate "cure-aot" ".NET Cure (Cure.AspNetCore, NativeAOT)" "$work\cure\ReferenceApi.exe" @("--urls", "http://127.0.0.1:5080") @{} 5080 "" }
+if ($LASTEXITCODE -eq 0) { Add-Candidate "cure-aot" "DotCure (Cure.AspNetCore, NativeAOT)" "$work\cure\ReferenceApi.exe" @("--urls", "http://127.0.0.1:5080") @{} 5080 "" }
 & $cure publish --project (Join-Path $repo "benchmarks\baseline-dotnet\BaselineApi.csproj") --target win-x64 --output "$work\dotnet-aot" | Out-Null
 if ($LASTEXITCODE -eq 0) { Add-Candidate "dotnet-aot" "ASP.NET Core Minimal API (NativeAOT, tanpa Cure)" "$work\dotnet-aot\BaselineApi.exe" @("--urls", "http://127.0.0.1:5081") @{} 5081 "" }
 & $cure publish --project (Join-Path $repo "benchmarks\baseline-dotnet\BaselineApi.csproj") --target win-x64 --mode self-contained --output "$work\dotnet-jit" | Out-Null

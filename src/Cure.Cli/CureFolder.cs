@@ -16,7 +16,7 @@ public static class CureFolder
     /// Raised by one whenever a file in eng/build changes; a test fails until that is done. An older
     /// 'cure' uses it to refuse a folder written by a newer one.
     /// </summary>
-    public const int Revision = 3;
+    public const int Revision = 4;
 
     public const string LockName = "cure.lock.json";
 

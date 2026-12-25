@@ -1,6 +1,6 @@
 {
-  "displayName": ".NET Cure (experimental)",
-  "description": "cure commands, diagnostics in the Problems panel, a target picker, and a publish report for .NET Cure projects.",
+  "displayName": "DotCure (experimental)",
+  "description": "cure commands, diagnostics in the Problems panel, a target picker, and a publish report for DotCure projects.",
   "cmd.new": "New project…",
   "cmd.build": "Build",
   "cmd.test": "Test",

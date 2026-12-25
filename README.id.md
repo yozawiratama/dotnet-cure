@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/banner.svg" alt=".NET Cure: Build Better. Ship Smaller." width="100%">
+  <img src="assets/banner.svg" alt=".CURE: Build Better. Ship Smaller." width="100%">
 </p>
 
 <p align="center">
@@ -9,10 +9,10 @@
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> · <b>Bahasa Indonesia</b> · <a href="https://github.com/yozawiratama/cure-docs">Dokumentasi</a>
+  <a href="README.md">English</a> · <b>Bahasa Indonesia</b> · <a href="https://github.com/yozawiratama/dotcure-docs">Dokumentasi</a>
 </p>
 
-**.NET Cure adalah satu perintah, `cure`, di atas .NET SDK resmi.** Ia membuat proyek, menulis sambungan
+**DotCure (.CURE) adalah satu perintah, `cure`, di atas .NET SDK resmi.** Ia membuat proyek, menulis sambungan
 yang biasanya terlupa, memeriksanya saat build, lalu menerbitkan program native kecil yang jalan di mesin
 tanpa .NET.
 
@@ -29,7 +29,7 @@ await app.RunAsync();
 Ini tetap C# dan ASP.NET Core biasa. Bukan bahasa baru, bukan runtime baru, bukan fork.
 
 > [!NOTE]
-> Versi 0.1 masih eksperimen dan namanya masih sementara. Sudah siap dicoba, belum untuk menjalankan bisnismu.
+> Versi 0.1 masih eksperimen. Sudah siap dicoba, belum untuk menjalankan bisnismu.
 
 ## Kenapa
 
@@ -57,17 +57,17 @@ tempat kamu menyimpan proyek.
 **Windows** (PowerShell)
 
 ```powershell
-git clone https://github.com/yozawiratama/dotnet-cure
-powershell -ExecutionPolicy Bypass -File dotnet-cure\eng\pack.ps1
-dotnet tool install --global dotnet-cure --source .\dotnet-cure\artifacts\feed
+git clone https://github.com/yozawiratama/dotcure
+powershell -ExecutionPolicy Bypass -File dotcure\eng\pack.ps1
+dotnet tool install --global dotcure --source .\dotcure\artifacts\feed
 ```
 
 **Linux** (bash)
 
 ```bash
-git clone https://github.com/yozawiratama/dotnet-cure
-bash dotnet-cure/eng/pack.sh
-dotnet tool install --global dotnet-cure --source ./dotnet-cure/artifacts/feed
+git clone https://github.com/yozawiratama/dotcure
+bash dotcure/eng/pack.sh
+dotnet tool install --global dotcure --source ./dotcure/artifacts/feed
 ```
 
 Buka terminal baru, lalu periksa mesinmu:
@@ -87,9 +87,22 @@ cure doctor
 
 </details>
 
+<details>
+<summary>Kamu sudah memasangnya dengan nama lama, <code>dotnet-cure</code></summary>
+
+Kedua paket memberi perintah `cure`, jadi lepas yang lama sebelum memasang `dotcure`:
+
+```
+dotnet tool uninstall --global dotnet-cure
+```
+
+Proyekmu tetap jalan; tidak ada yang perlu diubah di dalamnya.
+
+</details>
+
 ## Tulis fitur pertamamu
 
-Buat proyeknya di samping `dotnet-cure`, bukan di dalamnya:
+Buat proyeknya di samping `dotcure`, bukan di dalamnya:
 
 ```
 cure new api Shop
@@ -245,7 +258,7 @@ separuh memori .NET biasa, dan mengirim sekitar sepersepuluh ukurannya. Programn
 
 ## Belajar lebih jauh
 
-[Dokumentasinya](https://github.com/yozawiratama/cure-docs) berisi tutorial langkah demi langkah dalam bahasa
+[Dokumentasinya](https://github.com/yozawiratama/dotcure-docs) berisi tutorial langkah demi langkah dalam bahasa
 Inggris dan Indonesia: API yang lebih besar, front end, alat baris perintah, layanan latar, dan publish.
 
 ## Mengerjakan Cure sendiri
@@ -265,7 +278,7 @@ dotnet test tests/Cure.Tests/Cure.Tests.csproj
 | `tests/`, `eng/e2e*` | Tes unit dan skrip ujung-ke-ujung untuk Windows dan Linux |
 | `editors/vscode` | Extension VS Code |
 
-Ada yang rusak atau membingungkan? [Buka issue](https://github.com/yozawiratama/dotnet-cure/issues) dengan
+Ada yang rusak atau membingungkan? [Buka issue](https://github.com/yozawiratama/dotcure/issues) dengan
 perintah yang kamu jalankan dan keluarannya.
 
 ## Lisensi

@@ -1,4 +1,4 @@
-# .NET Cure for VS Code (experimental)
+# DotCure for VS Code (experimental)
 
 A thin extension on top of the `cure` CLI. The CLI does all the work; the extension calls it, puts
 its diagnostics in the Problems panel, and shows the publish manifest.
@@ -42,5 +42,5 @@ its diagnostics in the Problems panel, and shows the publish manifest.
 node --test test/logic.test.js
 pwsh ../../eng/test-vscode.ps1 -Workspace <a Cure project with Bad.cs>
 npx @vscode/vsce package --no-dependencies
-code --install-extension dotnet-cure-0.1.0.vsix
+code --install-extension dotcure-0.1.0.vsix
 ```

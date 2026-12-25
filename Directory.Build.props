@@ -1,11 +1,11 @@
 <Project>
   <PropertyGroup>
-    <!-- Nama produk masih sementara: ubah di sini dan di src/Cure.Core/ProductInfo.cs. -->
-    <CureProductName>dotnet-cure</CureProductName>
+    <!-- Nama paket. Ubah di sini dan di src/Cure.Core/ProductInfo.cs. -->
+    <CureProductName>dotcure</CureProductName>
     <Version>0.1.0</Version>
     <Authors>Yoza Wiratama</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <RepositoryUrl>https://github.com/yozawiratama/dotnet-cure</RepositoryUrl>
+    <RepositoryUrl>https://github.com/yozawiratama/dotcure</RepositoryUrl>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

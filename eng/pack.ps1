@@ -1,6 +1,6 @@
-# Mengemas .NET Cure menjadi feed NuGet lokal: tool `cure` dan pustaka Cure.*.
+# Mengemas DotCure menjadi feed NuGet lokal: tool `cure` dan pustaka Cure.*.
 # Pemakaian: pwsh eng/pack.ps1 [-Feed <folder>]
-# Lalu:      dotnet tool install --global dotnet-cure --add-source <folder>
+# Lalu:      dotnet tool install --global dotcure --add-source <folder>
 param([string]$Feed = (Join-Path $PSScriptRoot '..\artifacts\feed'))
 $ErrorActionPreference = 'Stop'
 $root = Resolve-Path (Join-Path $PSScriptRoot '..')

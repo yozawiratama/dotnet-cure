@@ -103,8 +103,14 @@ public static class DoctorCommand
                 found ? L.T("C++ toolchain (MSVC) found: NativeAOT for win-* targets can be built.", "Toolchain C++ (MSVC) ada: NativeAOT untuk target win-* bisa dibangun.") : L.T("C++ toolchain (MSVC) not found: NativeAOT for win-* cannot be built.", "Toolchain C++ (MSVC) tidak ditemukan: NativeAOT untuk win-* tidak bisa dibangun."),
                 L.T("install the 'Desktop development with C++' workload through the Visual Studio Installer.", "pasang workload 'Desktop development with C++' lewat Visual Studio Installer."));
 
-            bool wsl = await EnvironmentProbe.CommandWorksAsync("wsl", "-e", "true").ConfigureAwait(false);
-            if (!wsl)
+            var wsl = await EnvironmentProbe.WslAsync().ConfigureAwait(false);
+            if (wsl.Status is ProbeStatus.TimedOut or ProbeStatus.Refused)
+            {
+                var said = wsl.Output ?? L.T("no answer in time", "tidak menjawab tepat waktu");
+                Report(Level.Warn, L.T($"WSL is installed but did not start: {said}", $"WSL terpasang tetapi tidak menyala: {said}"),
+                    L.T("run 'wsl -e true' until it returns without an error, then run doctor again. No Linux yet? wsl --install", "jalankan 'wsl -e true' sampai selesai tanpa error, lalu ulangi doctor. Belum ada Linux? wsl --install"));
+            }
+            else if (!wsl.Works)
             {
                 Report(Level.Warn, L.T("WSL is not available: NativeAOT for linux-* needs a Linux host (NativeAOT does not cross operating systems).", "WSL tidak tersedia: NativeAOT untuk linux-* butuh host Linux (NativeAOT tidak lintas OS)."),
                     L.T("install WSL (wsl --install) or build on a Linux host or CI.", "pasang WSL (wsl --install) atau bangun di CI/host Linux."));

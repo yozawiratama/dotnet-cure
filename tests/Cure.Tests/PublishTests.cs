@@ -48,6 +48,53 @@ public class PublishTests
         Assert.NotNull(error);
     }
 
+    [Theory]
+    [InlineData(ProbeStatus.NotFound, "neither WSL nor Docker", null)]
+    [InlineData(ProbeStatus.TimedOut, "did not answer within 90 seconds", "wsl")]
+    [InlineData(ProbeStatus.Refused, "could not start (exit code 5): the reason", "wsl")]
+    public void A_wsl_that_does_not_answer_is_not_called_missing(ProbeStatus status, string expected, string? environment)
+    {
+        var problem = CleanTargetSmoke.WslProblem(new ProbeResult(status, 5, "the reason"))!;
+        Assert.Equal("not-run", problem.Status);
+        Assert.Equal(environment, problem.Environment);
+        Assert.Contains(expected, problem.Detail);
+    }
+
+    [Theory]
+    [InlineData(ProbeStatus.Refused, ProbeStatus.Works, ProbeStatus.Works, 2)]
+    [InlineData(ProbeStatus.Refused, ProbeStatus.Refused, ProbeStatus.Refused, 2)]
+    [InlineData(ProbeStatus.NotFound, ProbeStatus.Works, ProbeStatus.NotFound, 1)]
+    [InlineData(ProbeStatus.Works, ProbeStatus.Refused, ProbeStatus.Works, 1)]
+    public async Task Wsl_gets_one_second_chance_only_when_it_refuses(ProbeStatus first, ProbeStatus second, ProbeStatus expected, int calls)
+    {
+        int asked = 0;
+        var result = await EnvironmentProbe.WslAsync(() => Task.FromResult(new ProbeResult(asked++ == 0 ? first : second)), TimeSpan.Zero);
+        Assert.Equal(expected, result.Status);
+        Assert.Equal(calls, asked);
+    }
+
+    [Fact]
+    public async Task A_program_that_exists_but_cannot_start_is_not_called_missing()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"cure-blocked-{Guid.NewGuid():N}.exe");
+        await File.WriteAllTextAsync(file, "not a program");
+        try
+        {
+            Assert.Equal(ProbeStatus.Refused, (await EnvironmentProbe.ProbeAsync(TimeSpan.FromSeconds(20), file)).Status);
+            Assert.Equal(ProbeStatus.NotFound, (await EnvironmentProbe.ProbeAsync(TimeSpan.FromSeconds(20), file + ".none")).Status);
+        }
+        finally { File.Delete(file); }
+    }
+
+    [Theory]
+    [InlineData(ProbeStatus.Refused, 1, true)]
+    [InlineData(ProbeStatus.Refused, -1, false)]
+    [InlineData(ProbeStatus.TimedOut, 0, false)]
+    [InlineData(ProbeStatus.NotFound, 127, false)]
+    [InlineData(ProbeStatus.Works, 0, false)]
+    public void Clean_needs_an_answer_that_dotnet_is_absent(ProbeStatus status, int exitCode, bool clean) =>
+        Assert.Equal(clean, CleanTargetSmoke.ProvenAbsent(new ProbeResult(status, exitCode)));
+
     [Fact]
     public void NativeAot_across_operating_systems_is_refused_with_next_step()
     {

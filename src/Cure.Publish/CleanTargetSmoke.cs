@@ -44,6 +44,9 @@ public sealed class CleanTargetSmoke
             case "not-applicable":
                 _console.Warn(L.T($"The clean-machine test does not apply: {result.Detail}", $"Uji mesin bersih tidak berlaku: {result.Detail}"));
                 return ExitCodes.Ok;
+            case "not-run" when result.Environment == "wsl":
+                _console.Error(L.T($"The test could not be run: {result.Detail}", $"Uji tidak bisa dijalankan: {result.Detail}"), L.T("run 'wsl -e true' until it returns without an error, then try again.", "jalankan 'wsl -e true' sampai selesai tanpa error, lalu ulangi."));
+                return ExitCodes.SmokeFailed;
             case "not-run":
                 _console.Error(L.T($"The test could not be run: {result.Detail}", $"Uji tidak bisa dijalankan: {result.Detail}"), L.T("prepare a matching target environment (WSL, Docker, or the target machine), then try again.", "siapkan lingkungan target yang cocok (WSL, Docker, atau mesin target), lalu ulangi."));
                 return ExitCodes.SmokeFailed;
@@ -84,14 +87,13 @@ public sealed class CleanTargetSmoke
         // 2) Target Linux dari host Windows: WSL.
         if (m.Os == "linux" && _host.Os == "win")
         {
-            if (!await EnvironmentProbe.CommandWorksAsync("wsl", "-e", "true").ConfigureAwait(false))
-                return new CleanEnvironmentTest { Status = "not-run", Detail = "the target is linux but neither WSL nor Docker is available on this host." };
+            if (WslProblem(await EnvironmentProbe.WslAsync().ConfigureAwait(false)) is { } problem) return problem;
             if (m.Libc == "musl")
                 return new CleanEnvironmentTest { Status = "not-run", Detail = "a musl target needs a musl environment (Alpine); the default WSL distro uses glibc." };
             var wslExe = await EnvironmentProbe.ToWslPathAsync(exePath).ConfigureAwait(false);
             if (wslExe is null) return new CleanEnvironmentTest { Status = "not-run", Detail = "the WSL path of the executable could not be determined." };
 
-            bool dotnetPresent = await EnvironmentProbe.CommandWorksAsync("wsl", "-e", "sh", "-c", "command -v dotnet || ls /usr/share/dotnet /usr/lib/dotnet 2>/dev/null | grep -q .").ConfigureAwait(false);
+            var dotnet = await EnvironmentProbe.ProbeAsync(EnvironmentProbe.WslStartTimeout, "wsl", "-e", "sh", "-c", "command -v dotnet || ls /usr/share/dotnet /usr/lib/dotnet 2>/dev/null | grep -q .").ConfigureAwait(false);
             var wslArgs = new List<string> { "-e" };
             if (m.Architecture != _host.Architecture)
             {
@@ -105,8 +107,11 @@ public sealed class CleanTargetSmoke
             }
             wslArgs.AddRange(args);
             string env = "wsl" + (m.Architecture != _host.Architecture ? "+qemu" : "");
-            var r = await RunAndJudgeAsync("wsl", wslArgs, env, clean: !dotnetPresent, timeout, ct).ConfigureAwait(false);
-            if (dotnetPresent && r.Status == "passed-unclean") r.Detail = ".NET is installed in this WSL distro, so cleanliness is not proven.";
+            var r = await RunAndJudgeAsync("wsl", wslArgs, env, clean: ProvenAbsent(dotnet), timeout, ct).ConfigureAwait(false);
+            if (r.Status == "passed-unclean")
+                r.Detail = dotnet.Works
+                    ? ".NET is installed in this WSL distro, so cleanliness is not proven."
+                    : "WSL did not say whether .NET is installed, so cleanliness is not proven.";
             return r;
         }
 
@@ -128,6 +133,18 @@ public sealed class CleanTargetSmoke
 
         return new CleanEnvironmentTest { Status = "not-run", Detail = $"no environment can run target {m.RuntimeIdentifier} from host {_host.Rid}." };
     }
+
+    /// <summary>Hanya jawaban "tidak ketemu" (kode 1) yang membuktikan ketiadaan. Tidak menjawab bukan bukti.</summary>
+    public static bool ProvenAbsent(ProbeResult lookup) => lookup is { Status: ProbeStatus.Refused, ExitCode: 1 };
+
+    /// <summary>Null bila WSL menjawab. Selain itu: sebab yang sebenarnya, bukan selalu "tidak ada".</summary>
+    public static CleanEnvironmentTest? WslProblem(ProbeResult wsl) => wsl.Status switch
+    {
+        ProbeStatus.Works => null,
+        ProbeStatus.NotFound => new CleanEnvironmentTest { Status = "not-run", Detail = "the target is linux but neither WSL nor Docker is available on this host." },
+        ProbeStatus.TimedOut => new CleanEnvironmentTest { Status = "not-run", Environment = "wsl", Detail = $"WSL is installed but did not answer within {EnvironmentProbe.WslStartTimeout.TotalSeconds:0} seconds." },
+        _ => new CleanEnvironmentTest { Status = "not-run", Environment = "wsl", Detail = $"WSL is installed but could not start (exit code {wsl.ExitCode}): {wsl.Output ?? "no message"}" },
+    };
 
     private async Task<CleanEnvironmentTest> RunAndJudgeAsync(
         string file, IReadOnlyList<string> args, string environment, bool clean, TimeSpan timeout, CancellationToken ct,

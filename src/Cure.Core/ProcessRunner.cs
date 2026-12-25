@@ -3,7 +3,11 @@ using System.Diagnostics;
 
 namespace Cure.Core;
 
-public sealed record ProcessResult(int ExitCode, IReadOnlyList<string> Output, bool Started = true);
+public sealed record ProcessResult(int ExitCode, IReadOnlyList<string> Output, bool Started = true)
+{
+    /// <summary>The program exists but could not be started (busy, blocked, damaged), which is not the same as missing.</summary>
+    public bool Blocked { get; init; }
+}
 
 /// <summary>
 /// Menjalankan proses anak (SDK resmi, toolchain) dengan argumen terpisah, tanpa shell,
@@ -76,7 +80,10 @@ public static class ProcessRunner
         }
         catch (Exception ex) when (ex is Win32Exception or FileNotFoundException or DirectoryNotFoundException)
         {
-            return new ProcessResult(NotStartedExitCode, new[] { $"could not start '{fileName}': {ex.Message}" }, Started: false);
+            return new ProcessResult(NotStartedExitCode, new[] { $"could not start '{fileName}': {ex.Message}" }, Started: false)
+            {
+                Blocked = ex is Win32Exception { NativeErrorCode: not (2 or 3) }, // file or path not found
+            };
         }
 
         if (redirectInput) process.StandardInput.Close();

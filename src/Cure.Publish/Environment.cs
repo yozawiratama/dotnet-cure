@@ -4,6 +4,14 @@ using Cure.Core;
 
 namespace Cure.Publish;
 
+public enum ProbeStatus { Works, Refused, NotFound, TimedOut }
+
+/// <summary>Hasil bertanya ke perintah luar. "Tidak ada", "menolak", dan "belum menjawab" adalah tiga hal berbeda.</summary>
+public sealed record ProbeResult(ProbeStatus Status, int ExitCode = 0, string? Output = null)
+{
+    public bool Works => Status == ProbeStatus.Works;
+}
+
 public sealed record ProjectFacts(string AssemblyName, string Version, string TargetFramework);
 
 /// <summary>Fakta proyek dan lingkungan, ditanyakan ke SDK resmi (bukan ditebak).</summary>
@@ -73,18 +81,40 @@ public static partial class EnvironmentProbe
         return r.ExitCode == 0 && r.Output.Count > 0 ? r.Output[0].Trim() : "unknown";
     }
 
-    public static async Task<bool> CommandWorksAsync(string file, params string[] args)
+    public static async Task<bool> CommandWorksAsync(string file, params string[] args) =>
+        (await ProbeAsync(TimeSpan.FromSeconds(20), file, args).ConfigureAwait(false)).Works;
+
+    public static async Task<ProbeResult> ProbeAsync(TimeSpan timeout, string file, params string[] args)
     {
         try
         {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            using var cts = new CancellationTokenSource(timeout);
             var r = await ProcessRunner.RunAsync(file, args, cancellationToken: cts.Token).ConfigureAwait(false);
-            return r.Started && r.ExitCode == 0;
+            if (!r.Started) return new ProbeResult(r.Blocked ? ProbeStatus.Refused : ProbeStatus.NotFound, r.ExitCode, r.Output.FirstOrDefault());
+            if (r.ExitCode == 0) return new ProbeResult(ProbeStatus.Works);
+            var said = r.Output.Select(l => StripNul(l).Trim()).FirstOrDefault(l => l.Length > 0);
+            return new ProbeResult(ProbeStatus.Refused, r.ExitCode, said);
         }
         catch (OperationCanceledException)
         {
-            return false;
+            return new ProbeResult(ProbeStatus.TimedOut);
         }
+    }
+
+    /// <summary>WSL yang tidur harus menyalakan mesin virtualnya dulu; di komputer sibuk itu bisa lama.</summary>
+    public static readonly TimeSpan WslStartTimeout = TimeSpan.FromSeconds(90);
+
+    /// <summary>
+    /// Memastikan WSL menjawab. Penolakan diulang sekali, karena WSL yang sedang bangun atau berhenti
+    /// bisa menolak sesaat; perintah yang memang tidak ada tidak diulang.
+    /// </summary>
+    public static async Task<ProbeResult> WslAsync(Func<Task<ProbeResult>>? probe = null, TimeSpan? pause = null)
+    {
+        probe ??= () => ProbeAsync(WslStartTimeout, "wsl", "-e", "true");
+        var first = await probe().ConfigureAwait(false);
+        if (first.Status != ProbeStatus.Refused) return first;
+        await Task.Delay(pause ?? TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+        return await probe().ConfigureAwait(false);
     }
 
     /// <summary>Mengubah jalur Windows menjadi jalur WSL lewat <c>wslpath</c>.</summary>

@@ -18,5 +18,16 @@
   "cfg.mode": "Deployment mode for publish.",
   "cfg.allowFallback": "Add --allow-fallback self-contained when publishing. Off by default: the mode never drops silently.",
   "cfg.language": "Language of the extension's messages and of the cure CLI it runs. \"auto\" follows the VS Code display language (Indonesian when VS Code is Indonesian, English otherwise).",
-  "task.command": "The cure subcommand."
+  "task.command": "The cure subcommand.",
+  "cmd.generate": "Generate…",
+  "cmd.add": "Add package…",
+  "cmd.upgrade": "Upgrade the cure/ folder",
+  "cmd.debug": "Debug",
+  "cmd.refresh": "Refresh IntelliSense and architecture",
+  "cmd.showFlow": "Show flow",
+  "view.architecture": "Architecture",
+  "view.empty": "What the program is made of appears here: endpoints, services, and who uses what.\nThe project must have been built once.\n[Build](command:cure.build)\n[Refresh](command:cure.refresh)",
+  "cfg.refreshOnSave": "After a save, refresh AutoImport, JSON and services in the background, so that IntelliSense is right without a build.",
+  "cfg.codeLens": "Show above services, models and endpoints who uses them and where their flow goes.",
+  "trust": "The extension runs the cure command, which builds the code of this folder."
 }

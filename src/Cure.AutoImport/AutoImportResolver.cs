@@ -178,7 +178,7 @@ public static class AutoImportResolver
                         kind == ImportKind.Alias
                             ? $"'{name}' is ambiguous: {candidates.Count} namespaces end in '{name}' ({string.Join("; ", candidates)}). Write the full namespace, or map a qualifier in cure.json."
                             : $"'{name}' is ambiguous: {candidates.Count} valid candidates ({string.Join("; ", candidates.Select(c => c + "." + name))}). Write an explicit qualifier, for example '{candidates[0]}.{name}', or map a qualifier in cure.json.",
-                        file, line, col));
+                        file, line, col) { Fixes = kind == ImportKind.Alias ? Array.Empty<LaiFix>() : UsingFixes(tree, file, candidates, kind) });
                 }
                 else if (index.Knows(name))
                 {
@@ -251,6 +251,19 @@ public static class AutoImportResolver
             return c != 0 ? c : string.CompareOrdinal(a.Id, b.Id);
         });
         return new AutoImportResult(Render(aliasLines, staticImports, namespaceImports), diagnostics, imports);
+    }
+
+    /// <summary>One 'using' per candidate, after the ones that are there: choosing is left to the developer.</summary>
+    private static List<LaiFix> UsingFixes(SyntaxTree tree, string file, List<string> candidates, ImportKind kind)
+    {
+        var root = (CompilationUnitSyntax)tree.GetRoot();
+        int line = root.Usings.Count > 0 ? root.Usings[^1].GetLocation().GetLineSpan().EndLinePosition.Line + 2
+            : root.GetFirstToken().GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+        return candidates.Select(c =>
+        {
+            string name = c.StartsWith("global::", StringComparison.Ordinal) ? c["global::".Length..] : c;
+            return new LaiFix("using", name, file, line, $"using {(kind == ImportKind.Static ? "static " : "")}{name};\n");
+        }).ToList();
     }
 
     private static CSharpCompilation WithGenerated(

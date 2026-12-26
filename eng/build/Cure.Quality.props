@@ -63,6 +63,9 @@
               Condition="Exists('$(MSBuildThisFileDirectory)analyzers\Cure.Analyzers.dll')" />
     <Analyzer Include="$(MSBuildThisFileDirectory)analyzers\Cure.Generators.dll"
               Condition="Exists('$(MSBuildThisFileDirectory)analyzers\Cure.Generators.dll')" />
+    <!-- One-click fixes. Only the editor can load them, so a build never sees this file. -->
+    <Analyzer Include="$(MSBuildThisFileDirectory)analyzers\Cure.CodeFixes.dll"
+              Condition="'$(DesignTimeBuild)' == 'true' and Exists('$(MSBuildThisFileDirectory)analyzers\Cure.CodeFixes.dll')" />
     <CompilerVisibleProperty Include="CureQualityProfile" />
     <CompilerVisibleProperty Include="CureEmitBuildInfo" />
     <CompilerVisibleProperty Include="RuntimeIdentifier" />

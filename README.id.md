@@ -221,6 +221,7 @@ Simbol debug ditulis di sampingnya sebagai berkas terpisah yang lebih besar. Ber
 | `cure new api\|worker\|console` | Proyek yang langsung bisa di-build, dites, dan diterbitkan |
 | `cure new api <Nama> --web svelte\|react` | API yang sama dengan front end dalam satu program, plus klien bertipe dari C#-mu |
 | `cure generate` (`cure g`) | Model, service, endpoint, atau satu fitur utuh, di tempatnya |
+| `cure map` | Isi program, dan siapa memakai siapa |
 | `cure dev` · `build` · `test` | Kerja harian; di `cure dev`, `r` memulai ulang dan `q` keluar |
 | `cure add` · `cure list` | Paket NuGet dengan nama pendek |
 | `cure publish` · `cure smoke` | Build native dengan gerbang, lalu uji hasilnya |
@@ -276,7 +277,7 @@ dotnet test tests/Cure.Tests/Cure.Tests.csproj
 | `eng/build` | Berkas yang diterima setiap proyek di folder `cure/` |
 | `templates/`, `samples/` | Templat proyek dan aplikasi acuan |
 | `tests/`, `eng/e2e*` | Tes unit dan skrip ujung-ke-ujung untuk Windows dan Linux |
-| `editors/vscode` | Extension VS Code |
+| `editors/vscode` | Extension VS Code: segar setiap menyimpan, perbaikan sekali klik, panel arsitektur |
 
 Ada yang rusak atau membingungkan? [Buka issue](https://github.com/yozawiratama/dotcure/issues) dengan
 perintah yang kamu jalankan dan keluarannya.

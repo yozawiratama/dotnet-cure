@@ -18,8 +18,15 @@ public static class LaiIds
     public const string Unsupported = "LAI0007";
 }
 
+/// <summary>A small edit that would settle a diagnostic: <paramref name="Text"/> goes in front of <paramref name="Line"/>.</summary>
+/// <param name="Kind">"using", "mark" or "create"; the editor words the title.</param>
+public sealed record LaiFix(string Kind, string Subject, string File, int Line, string Text);
+
 public sealed record LaiDiagnostic(string Id, LaiSeverity Severity, string Message, string? File = null, int Line = 0, int Column = 0)
 {
+    /// <summary>Offered in the editor; a build only prints the message.</summary>
+    public IReadOnlyList<LaiFix> Fixes { get; init; } = Array.Empty<LaiFix>();
+
     /// <summary>Format kanonik MSBuild, supaya muncul sebagai error/warning build biasa.</summary>
     public string ToMsBuildString()
     {
@@ -89,8 +96,11 @@ public sealed record AutoImportResult(
 /// <summary>Berkas respons yang ditulis target MSBuild: satu "kunci=nilai" per baris.</summary>
 public static class ResponseFile
 {
-    public static AutoImportRequest Read(string path)
+    /// <param name="added">Source files that were created after the response file was written.</param>
+    /// <param name="reference">Opens a reference; an editor session keeps them open between runs.</param>
+    public static AutoImportRequest Read(string path, IEnumerable<string>? added = null, Func<string, MetadataReference>? reference = null)
     {
+        reference ??= static file => MetadataReference.CreateFromFile(file);
         var sources = new List<SourceInput>();
         var references = new List<MetadataReference>();
         var defines = new List<string>();
@@ -106,7 +116,7 @@ public static class ResponseFile
             switch (key)
             {
                 case "src": if (File.Exists(value)) sources.Add(new SourceInput(value, File.ReadAllText(value))); break;
-                case "ref": if (File.Exists(value)) references.Add(MetadataReference.CreateFromFile(value)); break;
+                case "ref": if (File.Exists(value)) references.Add(reference(value)); break;
                 case "define": defines.AddRange(value.Split(new[] { ';', ',' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)); break;
                 case "out": output = value; break;
                 case "config": configPath = value; break;
@@ -117,6 +127,13 @@ public static class ResponseFile
                     else if (value.Equals("strict", StringComparison.OrdinalIgnoreCase)) modeOverride = AutoImportMode.Strict;
                     break;
             }
+        }
+
+        if (added is not null)
+        {
+            var known = sources.Select(s => Path.GetFullPath(s.Path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var file in added)
+                if (known.Add(Path.GetFullPath(file)) && File.Exists(file)) sources.Add(new SourceInput(file, File.ReadAllText(file)));
         }
 
         var config = configPath is not null && File.Exists(configPath)

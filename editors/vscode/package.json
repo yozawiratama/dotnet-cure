@@ -14,12 +14,16 @@
     "workspaceContains:**/cure.json",
     "workspaceContains:**/cure-publish.json"
   ],
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": false, "description": "%trust%" },
+    "virtualWorkspaces": false
+  },
   "contributes": {
     "commands": [
       { "command": "cure.new", "title": "%cmd.new%", "category": "Cure" },
       { "command": "cure.build", "title": "%cmd.build%", "category": "Cure" },
       { "command": "cure.test", "title": "%cmd.test%", "category": "Cure" },
-      { "command": "cure.dev", "title": "%cmd.dev%", "category": "Cure" },
+      { "command": "cure.dev", "title": "%cmd.dev%", "category": "Cure", "icon": "$(play)" },
       { "command": "cure.diagnostics", "title": "%cmd.diagnostics%", "category": "Cure" },
       { "command": "cure.publish", "title": "%cmd.publish%", "category": "Cure" },
       { "command": "cure.smoke", "title": "%cmd.smoke%", "category": "Cure" },
@@ -27,11 +31,38 @@
       { "command": "cure.selectTarget", "title": "%cmd.selectTarget%", "category": "Cure" },
       { "command": "cure.selectMode", "title": "%cmd.selectMode%", "category": "Cure" },
       { "command": "cure.selectProject", "title": "%cmd.selectProject%", "category": "Cure" },
-      { "command": "cure.showReport", "title": "%cmd.showReport%", "category": "Cure" }
+      { "command": "cure.showReport", "title": "%cmd.showReport%", "category": "Cure" },
+      { "command": "cure.generate", "title": "%cmd.generate%", "category": "Cure", "icon": "$(new-file)" },
+      { "command": "cure.add", "title": "%cmd.add%", "category": "Cure" },
+      { "command": "cure.upgrade", "title": "%cmd.upgrade%", "category": "Cure" },
+      { "command": "cure.debug", "title": "%cmd.debug%", "category": "Cure", "icon": "$(debug-alt)" },
+      { "command": "cure.refresh", "title": "%cmd.refresh%", "category": "Cure", "icon": "$(refresh)" },
+      { "command": "cure.showFlow", "title": "%cmd.showFlow%", "category": "Cure", "icon": "$(type-hierarchy-sub)" }
+    ],
+    "viewsContainers": {
+      "activitybar": [{ "id": "dotcure", "title": "DotCure", "icon": "media/architecture.svg" }]
+    },
+    "views": {
+      "dotcure": [{ "id": "cure.architecture", "name": "%view.architecture%", "icon": "media/architecture.svg" }]
+    },
+    "viewsWelcome": [
+      { "view": "cure.architecture", "contents": "%view.empty%" }
     ],
     "menus": {
       "explorer/context": [
-        { "command": "cure.showReport", "when": "resourceFilename == cure-publish.json", "group": "navigation" }
+        { "command": "cure.showReport", "when": "resourceFilename == cure-publish.json", "group": "navigation" },
+        { "command": "cure.generate", "when": "explorerResourceIsFolder && cure.hasProject", "group": "2_workspace" }
+      ],
+      "editor/title/run": [
+        { "command": "cure.dev", "when": "resourceLangId == csharp && cure.hasProject", "group": "navigation@1" },
+        { "command": "cure.debug", "when": "resourceLangId == csharp && cure.hasProject", "group": "navigation@2" }
+      ],
+      "view/title": [
+        { "command": "cure.refresh", "when": "view == cure.architecture", "group": "navigation" },
+        { "command": "cure.selectProject", "when": "view == cure.architecture", "group": "1_project" }
+      ],
+      "view/item/context": [
+        { "command": "cure.showFlow", "when": "view == cure.architecture && viewItem == cureNode", "group": "inline" }
       ]
     },
     "configuration": {
@@ -58,6 +89,16 @@
           "default": false,
           "description": "%cfg.allowFallback%"
         },
+        "cure.refreshOnSave": {
+          "type": "boolean",
+          "default": true,
+          "description": "%cfg.refreshOnSave%"
+        },
+        "cure.codeLens": {
+          "type": "boolean",
+          "default": true,
+          "description": "%cfg.codeLens%"
+        },
         "cure.language": {
           "type": "string",
           "enum": ["auto", "en", "id"],
@@ -76,7 +117,7 @@
         "source": "cure",
         "fileLocation": "absolute",
         "pattern": {
-          "regexp": "^\\s*(.+?)\\((\\d+)(?:,(\\d+))?\\):\\s+(?:Trim analysis |AOT analysis )?(warning|error)\\s+([A-Z]+\\d+):\\s+(.*?)(?:\\s+\\[[^\\]]+\\])?$",
+          "regexp": "^\\s*(.+?)\\((\\d+)(?:,(\\d+))?\\):\\s+(?:Trim analysis |AOT analysis )?(warning|error)\\s+((?!(?:LAI|CWI)0)[A-Z]+\\d+):\\s+(.*?)(?:\\s+\\[[^\\]]+\\])?$",
           "file": 1,
           "line": 2,
           "column": 3,

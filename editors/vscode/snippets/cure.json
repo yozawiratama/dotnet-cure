@@ -54,5 +54,64 @@
       "}",
       "$0"
     ]
+  },
+  "Cure service": {
+    "prefix": "cure-service",
+    "description": "A service that is registered by itself",
+    "body": [
+      "[Service(ServiceLifetime.${1|Scoped,Singleton,Transient|})]",
+      "public sealed class ${2:Todo}Service",
+      "{",
+      "    $0",
+      "}"
+    ]
+  },
+  "Cure service behind an interface": {
+    "prefix": "cure-service-interface",
+    "description": "An interface with the class that provides it",
+    "body": [
+      "public interface I${1:TodoStore}",
+      "{",
+      "    $0",
+      "}",
+      "",
+      "[Service<I${1:TodoStore}>(ServiceLifetime.${2|Scoped,Singleton,Transient|})]",
+      "public sealed class ${3:Sqlite}${1:TodoStore} : I${1:TodoStore}",
+      "{",
+      "}"
+    ]
+  },
+  "Cure endpoints": {
+    "prefix": "cure-endpoints",
+    "description": "Endpoints that are mapped by themselves",
+    "body": [
+      "[Endpoints]",
+      "public static class ${1:Todo}Endpoints",
+      "{",
+      "    public static void Map(IEndpointRouteBuilder app)",
+      "    {",
+      "        var group = app.MapGroup(\"/${2:todo}\");",
+      "        group.MapGet(\"/\", () => ${3:\"ok\"});$0",
+      "    }",
+      "}"
+    ]
+  },
+  "Cure worker": {
+    "prefix": "cure-worker",
+    "description": "Background work that starts with the program",
+    "body": [
+      "[Worker]",
+      "public sealed class ${1:Cleanup}Worker : BackgroundService",
+      "{",
+      "    protected override async Task ExecuteAsync(CancellationToken stoppingToken)",
+      "    {",
+      "        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(${2:30}));",
+      "        while (await timer.WaitForNextTickAsync(stoppingToken))",
+      "        {",
+      "            $0",
+      "        }",
+      "    }",
+      "}"
+    ]
   }
 }

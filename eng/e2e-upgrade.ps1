@@ -1,8 +1,15 @@
 # Uji ujung-ke-ujung `cure upgrade` pada proyek dari tiga generasi cure lama, disusun dari riwayat git.
 # Pemakaian: pwsh eng/e2e-upgrade.ps1   (CLI Debug sudah dibangun; butuh riwayat git lengkap)
-param([string]$WorkDir = (Join-Path ([System.IO.Path]::GetTempPath()) ("cure-e2e-up-" + [guid]::NewGuid().ToString("N").Substring(0, 8))))
+param([string]$WorkDir = (Join-Path ([System.IO.Path]::GetTempPath()) ("cure-e2e-up-" + [guid]::NewGuid().ToString("N").Substring(0, 8))), [switch]$Keep)
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
+# Hanya folder yang baru dibuat di sini yang boleh dihapus lagi; yang gagal disimpan untuk diperiksa.
+$own = -not (Test-Path $WorkDir) -or -not (Get-ChildItem $WorkDir -Force | Select-Object -First 1)
+function Clear-Work([int]$bad) {
+    if ($Keep -or -not $own -or $bad) { return }
+    Remove-Item $WorkDir -Recurse -Force -ErrorAction SilentlyContinue
+    if (Test-Path $WorkDir) { Write-Host "Sebagian folder kerja masih dipakai program lain: $WorkDir" } else { Write-Host "Folder kerja dihapus (-Keep untuk menyimpannya)." }
+}
 $bin = Join-Path $repo "src\Cure.Cli\bin\Debug\net10.0"
 $cure = Join-Path $bin "cure.exe"
 $env:CureCliCommand = $cure   # target build memanggil CLI yang diuji, bukan yang terpasang global
@@ -96,4 +103,5 @@ $results = $jobs | Receive-Job -Wait -AutoRemoveJob
 $results | Format-Table Hasil, Uji, Catatan -Wrap | Out-String -Width 220 | Write-Host
 $failed = @($results | Where-Object Hasil -eq "GAGAL").Count
 Write-Host ("{0} pemeriksaan, {1} gagal. Folder kerja: {2}" -f @($results).Count, $failed, $WorkDir)
+Clear-Work $failed
 exit $(if ($failed) { 1 } else { 0 })

@@ -10,6 +10,7 @@
     <Project Path="src/Cure.Hosting/Cure.Hosting.csproj" />
     <Project Path="src/Cure.AspNetCore/Cure.AspNetCore.csproj" />
     <Project Path="src/Cure.Analyzers/Cure.Analyzers.csproj" />
+    <Project Path="src/Cure.CodeFixes/Cure.CodeFixes.csproj" />
     <Project Path="src/Cure.Generators/Cure.Generators.csproj" />
     <Project Path="src/Cure.AutoImport/Cure.AutoImport.csproj" />
   </Folder>

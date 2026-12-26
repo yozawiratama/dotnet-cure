@@ -3,7 +3,9 @@
 const vscode = require('vscode');
 const path = require('path');
 const fs = require('fs');
+const { execFile } = require('child_process');
 const logic = require('./logic');
+const { Live, register: registerLive } = require('./live');
 
 const t = logic.t;
 
@@ -21,6 +23,7 @@ const modes = () => [
 
 let statusItem;
 let currentProject; // the selected project folder
+let live;
 
 function config() { return vscode.workspace.getConfiguration('cure'); }
 
@@ -53,6 +56,7 @@ async function pickProject(force) {
 
 function refreshStatus() {
   if (!statusItem) return;
+  vscode.commands.executeCommand('setContext', 'cure.hasProject', currentProject !== undefined);
   const target = config().get('target') || 'target?';
   const project = currentProject ? path.basename(currentProject) + ' · ' : '';
   statusItem.text = `$(package) Cure: ${project}${target} · ${config().get('mode')}`;
@@ -72,9 +76,88 @@ async function runCure(name, args, cwd, options = {}) {
   const started = await vscode.tasks.executeTask(task);
   return new Promise(resolve => {
     const sub = vscode.tasks.onDidEndTaskProcess(e => {
-      if (e.execution === started) { sub.dispose(); resolve(e.exitCode); }
+      if (e.execution !== started) return;
+      sub.dispose();
+      // The matcher leaves LAI and CWI findings to the refresh: those go away when they are fixed, while
+      // what a matcher found stays until the next build.
+      if (!options.noMatcher) live?.refresh(cwd);
+      resolve(e.exitCode);
     });
   });
+}
+
+// Runs `cure` without a terminal, for an answer the extension itself reads.
+function askCure(args, cwd) {
+  return new Promise(resolve => execFile(config().get('path') || 'cure', [...args, '--no-input'],
+    { cwd, env: { ...process.env, CURE_LANG: logic.language() }, windowsHide: true },
+    (error, stdout, stderr) => resolve({ code: error ? (typeof error.code === 'number' ? error.code : 1) : 0, stdout, stderr: stderr || (error?.code === 'ENOENT' ? error.message : '') })));
+}
+
+const pieces = () => [
+  { label: 'feature', description: t('model, service and the way in, together', 'model, service, dan pintu masuknya sekaligus') },
+  { label: 'model', description: t('a record for your data', 'record untuk datamu') },
+  { label: 'service', description: t('a class for the work, registered by itself', 'class untuk pekerjaannya, terdaftar otomatis') },
+  { label: 'endpoint', description: t('addresses of an API', 'alamat API') },
+  { label: 'worker', description: t('work in the background', 'pekerjaan di latar') },
+  { label: 'command', description: t('a command of a console program', 'perintah program konsol') },
+];
+
+async function generate(uri) {
+  const dir = uri?.fsPath ? logic.projectOf(path.join(uri.fsPath, 'x')) : await pickProject(false);
+  if (!dir) { if (uri) vscode.window.showWarningMessage(t('This folder is not inside a Cure project.', 'Folder ini tidak berada di dalam proyek Cure.')); return; }
+  const kind = await vscode.window.showQuickPick(pieces(), { placeHolder: t('What do you want to create?', 'Mau membuat apa?') });
+  if (!kind) return;
+  const folder = uri?.fsPath ?? dir;
+  const typed = await vscode.window.showInputBox({
+    prompt: folder === dir ? t('Name, for example Todo or Billing/Invoice', 'Nama, misalnya Todo atau Billing/Invoice')
+      : t(`Name, created in ${path.relative(dir, folder)}`, `Nama, dibuat di ${path.relative(dir, folder)}`),
+    validateInput: v => logic.validPieceName(v) ? undefined : t('Letters and digits, starting with a letter.', 'Huruf dan angka, diawali huruf.') });
+  if (!typed) return;
+  const result = await askCure(['generate', kind.label, logic.generateName(dir, folder, typed)], dir);
+  if (result.code !== 0) { vscode.window.showErrorMessage(result.stderr.trim() || logic.explainExit('generate', result.code)); return result; }
+  const files = logic.createdFiles(result.stdout).map(f => path.join(dir, f));
+  if (files.length > 0) await vscode.window.showTextDocument(vscode.Uri.file(files[files.length - 1]));
+  live?.soon(dir);
+  return { ...result, files };
+}
+
+async function addPackage() {
+  const dir = await pickProject(false);
+  if (!dir) return;
+  const known = logic.shortNames((await askCure(['list', '--all'], dir)).stdout);
+  const other = t('Another package…', 'Paket lain…');
+  const pick = await vscode.window.showQuickPick([...known.filter(k => !k.present).map(k => ({ label: k.name, description: k.id })), { label: other, description: t('by its NuGet name', 'dengan nama NuGet-nya') }],
+    { placeHolder: t('Package to add', 'Paket yang ditambahkan'), matchOnDescription: true });
+  if (!pick) return;
+  const name = pick.label !== other ? pick.label : await vscode.window.showInputBox({ prompt: t('NuGet package', 'Paket NuGet'),
+    validateInput: v => /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(v) ? undefined : t('Letters, digits, dots, hyphens and underscores.', 'Huruf, angka, titik, tanda hubung, dan garis bawah.') });
+  if (!name) return;
+  const code = await runCure(`add ${name}`, ['add', name], dir, { noMatcher: true });
+  if (code !== 0) { vscode.window.showErrorMessage(logic.explainExit('add', code)); return code; }
+  // AutoImport learns about the new package from a build.
+  return runCure('build', ['build'], dir);
+}
+
+async function upgrade() {
+  const done = await inProject('upgrade', ['upgrade'], { noMatcher: true });
+  if (done?.code === 0) await runCure('build', ['build'], done.dir);
+  return done;
+}
+
+async function debug() {
+  const dir = await pickProject(false);
+  if (!dir) return;
+  if (!vscode.extensions.getExtension('ms-dotnettools.csharp')) {
+    vscode.window.showWarningMessage(t('Debugging needs the C# extension (ms-dotnettools.csharp).', 'Debug membutuhkan extension C# (ms-dotnettools.csharp).'));
+    return;
+  }
+  const code = await runCure('build', ['build'], dir);
+  if (code !== 0) { vscode.window.showErrorMessage(logic.explainExit('build', code)); return; }
+  const program = logic.debugProgram(dir);
+  if (!program) { vscode.window.showErrorMessage(t('The build left no program in bin/Debug.', 'Build tidak menghasilkan program di bin/Debug.')); return; }
+  return vscode.debug.startDebugging(vscode.workspace.getWorkspaceFolder(vscode.Uri.file(dir)), {
+    name: `Cure: ${path.basename(dir)}`, type: 'coreclr', request: 'launch', program, cwd: dir, console: 'integratedTerminal',
+    env: { ASPNETCORE_ENVIRONMENT: 'Development', DOTNET_ENVIRONMENT: 'Development' } });
 }
 
 async function inProject(name, args, options) {
@@ -148,12 +231,18 @@ async function smoke() {
 }
 
 async function newProject() {
-  const kind = await vscode.window.showQuickPick(['api', 'worker', 'console'], { placeHolder: t('Project kind', 'Jenis proyek') });
-  if (!kind) return;
+  const picked = await vscode.window.showQuickPick([
+    { label: 'api', description: t('an HTTP API', 'API HTTP'), args: ['api'] },
+    { label: 'api + Svelte', description: t('an API with a web page in Svelte', 'API dengan halaman web Svelte'), args: ['api'], web: 'svelte' },
+    { label: 'api + React', description: t('an API with a web page in React', 'API dengan halaman web React'), args: ['api'], web: 'react' },
+    { label: 'worker', description: t('a background service', 'layanan latar'), args: ['worker'] },
+    { label: 'console', description: t('a command-line program', 'program baris perintah'), args: ['console'] },
+  ], { placeHolder: t('Project kind', 'Jenis proyek') });
+  if (!picked) return;
   const name = await vscode.window.showInputBox({
     prompt: t('Project name', 'Nama proyek'),
     validateInput: v => logic.validProjectName(v) ? undefined
-      : t('Letters, digits, dots, underscores; start with a letter.', 'Huruf, angka, titik, garis bawah; diawali huruf.') });
+      : t('Letters, digits, dots, hyphens, underscores; start with a letter.', 'Huruf, angka, titik, tanda hubung, garis bawah; diawali huruf.') });
   if (!name) return;
   let parent = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   // The opened workspace is itself a project: create next to it, never nested inside it.
@@ -163,12 +252,7 @@ async function newProject() {
     if (!chosen) return;
     parent = chosen[0].fsPath;
   }
-  const args = ['new', kind, name];
-  if (kind === 'console') {
-    const yes = t('Yes', 'Ya');
-    const auto = await vscode.window.showQuickPick([t('No', 'Tidak'), yes], { placeHolder: t('Turn on AutoImport?', 'Aktifkan AutoImport?') });
-    if (auto === yes) args.push('--autoimport');
-  }
+  const args = ['new', ...picked.args, name, ...(picked.web ? ['--web', picked.web] : [])];
   const code = await runCure(`new ${name}`, args, parent, { noMatcher: true });
   if (code !== 0) { vscode.window.showErrorMessage(logic.explainExit('new', code)); return; }
   const dir = path.join(parent, name);
@@ -203,9 +287,21 @@ function activate(context) {
   statusItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 50);
   statusItem.command = 'cure.selectTarget';
   context.subscriptions.push(statusItem);
-  findProjects().then(p => { if (p.length > 0) { if (p.length === 1) currentProject = p[0]; refreshStatus(); } });
+  live = new Live(context, { exe: () => config().get('path') || 'cure' });
+  const panel = registerLive(context, live, { currentProject: () => currentProject, pickProject: () => pickProject(false) });
+  findProjects().then(p => {
+    if (p.length === 0) return;
+    if (p.length === 1) currentProject = p[0];
+    refreshStatus();
+    // The first answer is the slow one: ask for it now, not at the first save.
+    if (currentProject && live.enabled) live.refresh(currentProject);
+  });
   context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(e => {
     if (e.affectsConfiguration('cure')) { applyLanguage(); refreshStatus(); }
+    if (e.affectsConfiguration('cure.path') || e.affectsConfiguration('cure.language') || e.affectsConfiguration('cure.refreshOnSave')) {
+      live.stopAll();
+      if (currentProject && live.enabled) live.refresh(currentProject);
+    }
   }));
 
   const register = (id, fn) => context.subscriptions.push(vscode.commands.registerCommand(id, fn));
@@ -222,8 +318,13 @@ function activate(context) {
   register('cure.smoke', smoke);
   register('cure.selectTarget', selectTarget);
   register('cure.selectMode', selectMode);
-  register('cure.selectProject', () => pickProject(true));
+  register('cure.selectProject', async () => { const dir = await pickProject(true); if (dir) live.refresh(dir); panel.drawn(); return dir; });
+  register('cure.generate', generate);
+  register('cure.add', addPackage);
+  register('cure.upgrade', upgrade);
+  register('cure.debug', debug);
   register('cure.showReport', showReport);
+  return { live, panel }; // for the integration test
 }
 
 function deactivate() {}

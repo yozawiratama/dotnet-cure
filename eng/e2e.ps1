@@ -7,10 +7,18 @@ param(
     [switch]$SkipLinux,
     [switch]$Parallel,
     [ValidateSet("all", "core", "shop", "imports", "web", "size", "unused")][string]$Part = "all",
-    [switch]$NoBuild
+    [switch]$NoBuild,
+    [switch]$Keep
 )
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
+# Hanya folder yang baru dibuat di sini yang boleh dihapus lagi; yang gagal disimpan untuk diperiksa.
+$own = -not (Test-Path $WorkDir) -or -not (Get-ChildItem $WorkDir -Force | Select-Object -First 1)
+function Clear-Work([int]$bad) {
+    if ($Keep -or -not $own -or $bad) { return }
+    Remove-Item $WorkDir -Recurse -Force -ErrorAction SilentlyContinue
+    if (Test-Path $WorkDir) { Write-Host "Sebagian folder kerja masih dipakai program lain: $WorkDir" } else { Write-Host "Folder kerja dihapus (-Keep untuk menyimpannya)." }
+}
 $cure = Join-Path $repo "src\Cure.Cli\bin\Debug\net10.0\cure.exe"
 $script:failed = 0
 $script:results = @()
@@ -35,7 +43,7 @@ if (-not $NoBuild) {
 if ($Parallel) {
     New-Item -ItemType Directory -Force $WorkDir | Out-Null
     $runs = foreach ($p in "core", "shop", "imports", "web", "size", "unused") {
-        $a = @("-NoProfile", "-File", $PSCommandPath, "-NoBuild", "-Part", $p, "-WorkDir", (Join-Path $WorkDir $p))
+        $a = @("-NoProfile", "-File", $PSCommandPath, "-NoBuild", "-Keep", "-Part", $p, "-WorkDir", (Join-Path $WorkDir $p))
         if ($SkipLinux) { $a += "-SkipLinux" }
         $log = Join-Path $WorkDir "$p.log"
         $proc = Start-Process pwsh -ArgumentList $a -PassThru -WindowStyle Hidden -RedirectStandardOutput $log -RedirectStandardError "$log.err"
@@ -51,6 +59,7 @@ if ($Parallel) {
         else { $bad++; Write-Host "GAGAL: bagian '$($run.Part)' berhenti di tengah jalan" }
     }
     Write-Host "TOTAL $total pemeriksaan, $bad gagal. Folder kerja: $WorkDir"
+    Clear-Work $bad
     exit $(if ($bad) { 1 } else { 0 })
 }
 New-Item -ItemType Directory -Force $WorkDir | Out-Null
@@ -401,4 +410,5 @@ finally {
 
 $script:results | Format-Table -AutoSize -Wrap | Out-String -Width 220 | Write-Host
 Write-Host ("{0} pemeriksaan, {1} gagal. Folder kerja: {2}" -f $script:results.Count, $script:failed, $WorkDir)
+Clear-Work $script:failed
 exit $(if ($script:failed -gt 0) { 1 } else { 0 })

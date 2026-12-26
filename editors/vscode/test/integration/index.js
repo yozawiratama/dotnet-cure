@@ -7,7 +7,8 @@ const fs = require('fs');
 const path = require('path');
 
 const EXPECTED = ['cure.new', 'cure.build', 'cure.test', 'cure.dev', 'cure.diagnostics', 'cure.publish', 'cure.smoke',
-  'cure.doctor', 'cure.selectTarget', 'cure.selectMode', 'cure.selectProject', 'cure.showReport'];
+  'cure.doctor', 'cure.selectTarget', 'cure.selectMode', 'cure.selectProject', 'cure.showReport',
+  'cure.generate', 'cure.add', 'cure.upgrade', 'cure.debug', 'cure.refresh', 'cure.showFlow'];
 
 async function run() {
   const results = [];
@@ -20,7 +21,7 @@ async function run() {
 
     const commands = await vscode.commands.getCommands(true);
     const missing = EXPECTED.filter(c => !commands.includes(c));
-    check('12 perintah terdaftar', missing.length === 0, missing.join(','));
+    check('18 perintah terdaftar', missing.length === 0, missing.join(','));
 
     const build = await vscode.commands.executeCommand('cure.build');
     check('Cure: Build berjalan dan selesai (kode 0, peringatan saja)', build && build.code === 0, JSON.stringify(build));
@@ -88,7 +89,7 @@ async function run() {
       const name = 'DariMenu';
       const created = path.join(path.dirname(dir), name);
       fs.rmSync(created, { recursive: true, force: true });
-      answers.quickPick = ['console', 'No'];
+      answers.quickPick = ['console'];
       answers.input = name;
       answers.info = undefined;
       const newDir = await vscode.commands.executeCommand('cure.new');

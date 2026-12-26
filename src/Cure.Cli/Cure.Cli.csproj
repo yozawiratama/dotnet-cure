@@ -18,6 +18,7 @@
     <ProjectReference Include="..\Cure.AutoImport\Cure.AutoImport.csproj" />
     <ProjectReference Include="..\Cure.Analyzers\Cure.Analyzers.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\Cure.Generators\Cure.Generators.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\Cure.CodeFixes\Cure.CodeFixes.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="..\..\templates\**\*" Link="assets\templates\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Pack="false" />
@@ -28,6 +29,7 @@
     <ItemGroup>
       <CureAnalyzerAsset Include="..\Cure.Analyzers\bin\$(Configuration)\netstandard2.0\Cure.Analyzers.dll" />
       <CureAnalyzerAsset Include="..\Cure.Generators\bin\$(Configuration)\netstandard2.0\Cure.Generators.dll" />
+      <CureAnalyzerAsset Include="..\Cure.CodeFixes\bin\$(Configuration)\netstandard2.0\Cure.CodeFixes.dll" />
     </ItemGroup>
     <Copy SourceFiles="@(CureAnalyzerAsset)" DestinationFolder="$(OutDir)assets\build\analyzers" SkipUnchangedFiles="true" />
   </Target>
@@ -36,6 +38,7 @@
     <ItemGroup>
       <ResolvedFileToPublish Include="..\Cure.Analyzers\bin\$(Configuration)\netstandard2.0\Cure.Analyzers.dll" RelativePath="assets\build\analyzers\Cure.Analyzers.dll" CopyToPublishDirectory="PreserveNewest" />
       <ResolvedFileToPublish Include="..\Cure.Generators\bin\$(Configuration)\netstandard2.0\Cure.Generators.dll" RelativePath="assets\build\analyzers\Cure.Generators.dll" CopyToPublishDirectory="PreserveNewest" />
+      <ResolvedFileToPublish Include="..\Cure.CodeFixes\bin\$(Configuration)\netstandard2.0\Cure.CodeFixes.dll" RelativePath="assets\build\analyzers\Cure.CodeFixes.dll" CopyToPublishDirectory="PreserveNewest" />
     </ItemGroup>
   </Target>
 </Project>

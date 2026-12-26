@@ -9,6 +9,7 @@
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Cure.Core\Cure.Core.csproj" />
@@ -20,6 +21,7 @@
     <ProjectReference Include="..\..\src\Cure.AutoImport\Cure.AutoImport.csproj" />
     <ProjectReference Include="..\..\src\Cure.Analyzers\Cure.Analyzers.csproj" />
     <ProjectReference Include="..\..\src\Cure.Generators\Cure.Generators.csproj" />
+    <ProjectReference Include="..\..\src\Cure.CodeFixes\Cure.CodeFixes.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- The live publications that ship as source are run here as they are. -->

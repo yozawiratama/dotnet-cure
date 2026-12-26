@@ -221,6 +221,7 @@ Debug symbols are written next to the program as separate, larger files. You do 
 | `cure new api\|worker\|console` | A project that builds, tests, and publishes from the first minute |
 | `cure new api <Name> --web svelte\|react` | The same API with a front end in one program, and a typed client written from your C# |
 | `cure generate` (`cure g`) | A model, service, endpoint, or whole feature, in its place |
+| `cure map` | What the program is made of, and who uses what |
 | `cure dev` · `build` · `test` | The daily loop; `cure dev` restarts with `r` and quits with `q` |
 | `cure add` · `cure list` | NuGet packages by short name |
 | `cure publish` · `cure smoke` | A native build with a gate, then a test of the result |
@@ -276,7 +277,7 @@ dotnet test tests/Cure.Tests/Cure.Tests.csproj
 | `eng/build` | The files every project receives in `cure/` |
 | `templates/`, `samples/` | Project templates and reference applications |
 | `tests/`, `eng/e2e*` | Unit tests and end-to-end scripts for Windows and Linux |
-| `editors/vscode` | The VS Code extension |
+| `editors/vscode` | The VS Code extension: refresh on save, quick fixes, architecture panel |
 
 Found something broken or confusing? [Open an issue](https://github.com/yozawiratama/dotcure/issues)
 with the command you ran and what it printed.

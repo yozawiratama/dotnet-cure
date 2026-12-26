@@ -125,7 +125,7 @@ public static partial class ApiContractWriter
     }
 
     /// <summary>The route prefix of the receiver: "" for the app itself, null when it cannot be read.</summary>
-    private static string? Prefix(ExpressionSyntax receiver, SemanticModel model, int depth)
+    internal static string? Prefix(ExpressionSyntax receiver, SemanticModel model, int depth)
     {
         if (depth > 8) return null;
         if (model.GetTypeInfo(receiver).Type?.Name != "RouteGroupBuilder") return "";
@@ -149,13 +149,13 @@ public static partial class ApiContractWriter
         return null;
     }
 
-    private static string Join(string prefix, string pattern)
+    internal static string Join(string prefix, string pattern)
     {
         string joined = prefix.TrimEnd('/') + "/" + pattern.TrimStart('/');
         return joined.Length > 1 ? joined.TrimEnd('/') : "/";
     }
 
-    private static IMethodSymbol? HandlerOf(ExpressionSyntax expression, SemanticModel model)
+    internal static IMethodSymbol? HandlerOf(ExpressionSyntax expression, SemanticModel model)
     {
         var info = model.GetSymbolInfo(expression);
         return info.Symbol as IMethodSymbol ?? (info.CandidateSymbols.Length == 1 ? info.CandidateSymbols[0] as IMethodSymbol : null);

@@ -133,4 +133,5 @@ wait
 cat "$OUT"/log/*.result
 total=$(cat "$OUT"/log/*.result | grep -cE '^(LULUS|GAGAL)'); bad=$(cat "$OUT"/log/*.result | grep -c '^GAGAL')
 echo "$total pemeriksaan + pemasangan, $bad gagal. Keluaran: $OUT"
-[ -x "$OUT/tool/cure" ] && [ "$bad" = 0 ] && [ "$(ls "$OUT"/log/*.result | wc -l)" = 10 ]
+[ -x "$OUT/tool/cure" ] && [ "$bad" = 0 ] && [ "$(ls "$OUT"/log/*.result | wc -l)" = 10 ] || exit 1
+rm -rf "$OUT/work" "$OUT/feed" "$OUT/tool"   # semua lulus: yang tersisa hanya log

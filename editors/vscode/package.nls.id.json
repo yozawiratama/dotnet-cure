@@ -18,5 +18,16 @@
   "cfg.mode": "Mode deploy untuk publish.",
   "cfg.allowFallback": "Tambahkan --allow-fallback self-contained saat publish. Mati secara bawaan: mode tidak pernah turun diam-diam.",
   "cfg.language": "Bahasa pesan extension dan CLI cure yang dijalankannya. \"auto\" mengikuti bahasa tampilan VS Code (Indonesia bila VS Code berbahasa Indonesia, selain itu Inggris).",
-  "task.command": "Subperintah cure."
+  "task.command": "Subperintah cure.",
+  "cmd.generate": "Buat berkas…",
+  "cmd.add": "Tambah paket…",
+  "cmd.upgrade": "Perbarui folder cure/",
+  "cmd.debug": "Debug",
+  "cmd.refresh": "Segarkan IntelliSense dan arsitektur",
+  "cmd.showFlow": "Lihat alur",
+  "view.architecture": "Arsitektur",
+  "view.empty": "Isi program tampil di sini: endpoint, service, dan siapa memakai siapa.\nProyek harus pernah di-build sekali.\n[Build](command:cure.build)\n[Segarkan](command:cure.refresh)",
+  "cfg.refreshOnSave": "Sesudah menyimpan, segarkan AutoImport, JSON, dan service di latar, supaya IntelliSense benar tanpa build.",
+  "cfg.codeLens": "Tampilkan di atas service, model, dan endpoint siapa pemakainya dan ke mana alurnya.",
+  "trust": "Extension ini menjalankan perintah cure, yang membangun kode di folder ini."
 }

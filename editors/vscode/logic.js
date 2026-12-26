@@ -38,7 +38,53 @@ function publishArgs(target, mode, allowFallback) {
 }
 
 function validProjectName(value) {
-  return /^[A-Za-z][A-Za-z0-9_.]*$/.test(value || '');
+  return /^[A-Za-z][A-Za-z0-9_.-]*$/.test(value || ''); // the rule of 'cure new'
+}
+
+/// The folder of the Cure project a file belongs to: the nearest one up with cure.json and a .csproj.
+function projectOf(file) {
+  for (let dir = path.dirname(file); ; dir = path.dirname(dir)) {
+    try { if (fs.existsSync(path.join(dir, 'cure.json')) && fs.readdirSync(dir).some(n => n.endsWith('.csproj'))) return dir; } catch { /* a folder that just went away */ }
+    if (path.dirname(dir) === dir) return undefined;
+  }
+}
+
+/// The name 'cure generate' gets for something typed on a folder: 'Invoice' on Billing/ is Billing/Invoice.
+function generateName(project, folder, typed) {
+  const below = path.relative(project, folder).split(path.sep).filter(Boolean);
+  return below[0] === '..' || typed.includes('/') ? typed : [...below, typed].join('/');
+}
+
+function validPieceName(value) {
+  return /^[A-Za-z][A-Za-z0-9]*([_-][A-Za-z0-9]+)*(\/[A-Za-z][A-Za-z0-9]*([_-][A-Za-z0-9]+)*)*$/.test(value || '');
+}
+
+/// The files that 'cure generate' says it made.
+function createdFiles(output) {
+  return [...output.matchAll(/^(?:created|dibuat)\s{2}(\S.*?)\r?$/gm)].map(m => m[1]);
+}
+
+/// The short names in the table of 'cure list --all'.
+function shortNames(output) {
+  return [...output.matchAll(/^\s+\[(.)\]\s+(\S+)\s+(\S+)/gm)].map(m => ({ name: m[2], id: m[3], present: m[1] !== ' ' }));
+}
+
+/// The program of the last Debug build, which the debugger starts.
+function debugProgram(projectDir) {
+  const project = fs.readdirSync(projectDir).find(n => n.endsWith('.csproj'));
+  if (!project) return undefined;
+  const given = /<AssemblyName>\s*([^<$]+?)\s*<\/AssemblyName>/.exec(fs.readFileSync(path.join(projectDir, project), 'utf8'));
+  const name = (given ? given[1] : project.slice(0, -'.csproj'.length)) + '.dll';
+  const found = [];
+  const walk = (dir, depth) => {
+    if (depth > 3 || !fs.existsSync(dir)) return;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isDirectory()) walk(path.join(dir, entry.name), depth + 1);
+      else if (entry.name === name) found.push(path.join(dir, entry.name));
+    }
+  };
+  walk(path.join(projectDir, 'bin', 'Debug'), 0);
+  return found.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];
 }
 
 function isInside(parent, child) {
@@ -134,5 +180,6 @@ ${test?.detail ? `<p class="muted">${escapeHtml(test.detail)}</p>` : ''}
 
 module.exports = {
   setLanguage, language, resolveLanguage, t,
+  projectOf, generateName, validPieceName, createdFiles, shortNames, debugProgram,
   isInside, explainExit, publishArgs, validProjectName, findManifests, readManifest, formatBytes, sizeByCategory, reportHtml, escapeHtml,
 };

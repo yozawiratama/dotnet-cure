@@ -82,6 +82,7 @@ public static class CliApp
                 "upgrade" => UpgradeCommand.Run(rest, console),
                 "add" => await AddCommand.RunAsync(rest, console, ct).ConfigureAwait(false),
                 "list" => ListCommand.Run(rest, console),
+                "map" => MapCommand.Run(rest, console),
                 "dev" => await SdkCommands.DevAsync(rest, console, ct).ConfigureAwait(false),
                 "build" => await SdkCommands.BuildAsync(rest, console, ct).ConfigureAwait(false),
                 "test" => await SdkCommands.TestAsync(rest, console, ct).ConfigureAwait(false),
@@ -94,6 +95,7 @@ public static class CliApp
                 "json" => JsonCommand.Run(rest, console),
                 "api" => ApiCommand.Run(rest, console),
                 "wire" => WireCommand.Run(rest, console),
+                "editor" => EditorCommand.Run(rest, console, Console.In, Console.Out),
                 _ => Unknown(command, console),
             };
         }
@@ -104,9 +106,9 @@ public static class CliApp
         }
     }
 
-    /// <summary>Commands a person types. The four the build calls (autoimport, json, api, wire) are left out.</summary>
+    /// <summary>Commands a person types. Those the build (autoimport, json, api, wire) and the editor (editor) call are left out.</summary>
     public static readonly string[] PublicCommands =
-        { "new", "generate", "upgrade", "add", "list", "dev", "build", "test", "publish", "smoke", "doctor", "diagnostics", "benchmark", "help" };
+        { "new", "generate", "upgrade", "add", "list", "map", "dev", "build", "test", "publish", "smoke", "doctor", "diagnostics", "benchmark", "help" };
 
     // Words people bring from other tools. They are only named in the message; nothing is run for them.
     private static readonly Dictionary<string, string> KnownElsewhere = new(StringComparer.OrdinalIgnoreCase)
@@ -204,6 +206,7 @@ internal static class HelpText
           upgrade                           Give an older project the cure/ folder of this version
           add [name|package-id]             Add a NuGet package; without a name, pick from the list
           list [--all]                      Packages in this project (--all: every short name, marked)
+          map [name]                        What the program is made of: endpoints, services, who uses what
           dev                               Run the application; for an API: r restart, o browser, q quit
           build                             Build the project (dotnet build)
           test                              Run the tests (dotnet test)
@@ -237,6 +240,7 @@ internal static class HelpText
           upgrade                           Beri proyek lama folder cure/ versi ini
           add [nama|id-paket]               Tambah paket NuGet; tanpa nama, pilih dari daftar
           list [--all]                      Paket di proyek ini (--all: semua nama pendek, bertanda)
+          map [nama]                        Isi program: endpoint, service, dan siapa memakai siapa
           dev                               Jalankan aplikasi; untuk API: r ulang, o browser, q keluar
           build                             Bangun proyek (dotnet build)
           test                              Jalankan tes (dotnet test)
@@ -261,6 +265,17 @@ internal static class HelpText
 
     private static readonly Dictionary<string, string> CommandsEn = new(StringComparer.Ordinal)
     {
+        ["map"] = $"""
+            {C} map [name] [--project <csproj>] [--json]
+
+            Shows what the program is made of, read from the code without running it: each endpoint with
+            the services it needs, the workers, who uses each service, and the models. A name shows only
+            what has that name in it, for example '{C} map Todo'.
+            What cannot be read from the code (an address in a variable, a registration that scans) is
+            listed at the end, never left out in silence. Only needs that go through dependency injection
+            are followed, not every method call. The project must have been built once.
+              --json    The same map for other tools
+            """,
         ["generate"] = $"""
             {C} generate [model|service|endpoint|worker|command|feature] [name] [--project <csproj>] [--dry-run]
             {C} g ...
@@ -429,6 +444,17 @@ internal static class HelpText
 
     private static readonly Dictionary<string, string> CommandsId = new(StringComparer.Ordinal)
     {
+        ["map"] = $"""
+            {C} map [nama] [--project <csproj>] [--json]
+
+            Menampilkan isi program, dibaca dari kode tanpa menjalankannya: tiap endpoint dengan service
+            yang dibutuhkannya, worker, siapa memakai tiap service, dan model. Dengan nama, hanya yang
+            mengandung nama itu, misalnya '{C} map Todo'.
+            Yang tidak bisa dibaca dari kode (alamat di variabel, pendaftaran yang memindai) ditulis di
+            akhir, tidak pernah dihilangkan diam-diam. Yang diikuti hanya kebutuhan lewat dependency
+            injection, bukan setiap pemanggilan method. Proyek harus pernah di-build sekali.
+              --json    Peta yang sama untuk alat lain
+            """,
         ["generate"] = $"""
             {C} generate [model|service|endpoint|worker|command|feature] [nama] [--project <csproj>] [--dry-run]
             {C} g ...
